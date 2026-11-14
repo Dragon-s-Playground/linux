@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: GPL-2.0 OR BSD-3-Clause
+/*
+ * Realme GT Neo 3T (RMX3371) / Realme Q5 Pro (RMX3372), code name "spartan".
+ * Oplus projects 21623 (CN), 21732 (IN), 21733 (EU).
+ *
+ * DRAFT: not yet booted on hardware. See realme-gt-neo-3t-port-plan.md.
+ */
+
+#include "sm8250-realme-common.dtsi"
+
+/ {
+	model = "Realme GT Neo 3T";
+	compatible = "realme,spartan", "qcom,sm8250";
+};
+
+&adsp {
+	firmware-name = "qcom/sm8250/realme/spartan/adsp.mbn";
+
+	status = "okay";
+};
+
+/*
+ * Stock: qcom,batt_capacity_mah = <5000> (typical), qcom,vbatt_full_thr = <4435>,
+ * charger float up to 4450 mV.
+ */
+&battery {
+	charge-full-design-microamp-hours = <5000000>;
+	voltage-max-design-microvolt = <4450000>;
+};
+
+&cdsp {
+	firmware-name = "qcom/sm8250/realme/spartan/cdsp.mbn";
+
+	status = "okay";
+};
+
+/*
+ * Touchscreen: FocalTech FT3658U (stock focaltech@38 on qupv3_se13_i2c).
+ * Not in mainline. "focaltech,ft3518" (edt-ft5x06) is tried first since it is
+ * the closest supported FocalTech part; if the chip ID check fails, this
+ * needs a dedicated driver. Stock reports at 8x resolution (8640x19200)
+ * internally; the size below is the display resolution.
+ */
+&i2c13 {
+	clock-frequency = <400000>;
+
+	status = "okay";
+
+	touchscreen@38 {
+		compatible = "focaltech,ft3518";
+		reg = <0x38>;
+		interrupts-extended = <&tlmm 39 IRQ_TYPE_EDGE_FALLING>;
+		reset-gpios = <&tlmm 38 GPIO_ACTIVE_LOW>;
+		vcc-supply = <&vreg_l11c_3p0>;
+		iovcc-supply = <&vreg_l1c_1p8>;
+		pinctrl-0 = <&ts_int_default>;
+		pinctrl-1 = <&ts_rst_suspend>;
+		pinctrl-names = "default", "sleep";
+
+		touchscreen-size-x = <1080>;
+		touchscreen-size-y = <2400>;
+	};
+};
+
+&slpi {
+	firmware-name = "qcom/sm8250/realme/spartan/slpi.mbn";
+
+	status = "okay";
+};
+
+&sound {
+	model = "Realme GT Neo 3T";
+	/* TODO: microphone routing copied from the OnePlus 8T; verify */
+	audio-routing =
+		"AMIC2", "MIC BIAS2",
+		"TX DMIC0", "MIC BIAS1",
+		"TX DMIC1", "MIC BIAS1",
+		"TX DMIC2", "MIC BIAS4",
+		"TX DMIC3", "MIC BIAS3",
+		"IN1_HPHL", "HPHL_OUT",
+		"IN2_HPHR", "HPHR_OUT",
+		"IN3_AUX", "AUX_OUT",
+		"TX SWR_ADC0", "ADC1_OUTPUT",
+		"TX SWR_ADC1", "ADC2_OUTPUT",
+		"TX SWR_ADC2", "ADC3_OUTPUT",
+		"TX SWR_ADC3", "ADC4_OUTPUT",
+		"TX SWR_DMIC0", "DMIC1_OUTPUT",
+		"TX SWR_DMIC1", "DMIC2_OUTPUT",
+		"TX SWR_DMIC2", "DMIC3_OUTPUT",
+		"TX SWR_DMIC3", "DMIC4_OUTPUT",
+		"VA DMIC0", "VA MIC BIAS3",
+		"VA DMIC1", "VA MIC BIAS1",
+		"VA DMIC2", "VA MIC BIAS1",
+		"VA DMIC3", "VA MIC BIAS3",
+		"VA SWR_ADC0", "ADC1_OUTPUT",
+		"VA SWR_ADC1", "ADC2_OUTPUT",
+		"VA SWR_ADC2", "ADC3_OUTPUT",
+		"VA SWR_ADC3", "ADC4_OUTPUT";
+};
+
+&venus {
+	firmware-name = "qcom/sm8250/realme/spartan/venus.mbn";
+
+	status = "okay";
+};
+
+/*
+ * No 3.5 mm jack: analog headsets go through USB-C and the FSA4480
+ * (stock: qcom,msm-mbhc-usbc-audio-supported = <1>, qcom,msm-mbhc-hphl-swh = <1>).
+ */
+&wcd938x {
+	qcom,hphl-jack-type-normally-closed;
+};

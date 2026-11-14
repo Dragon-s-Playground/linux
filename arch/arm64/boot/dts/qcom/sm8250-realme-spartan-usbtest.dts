@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: GPL-2.0 OR BSD-3-Clause
+/*
+ * Bring-up test variant of sm8250-realme-spartan.dts.
+ *
+ * USB is fixed to high-speed peripheral mode with only the HS PHY, so the
+ * built-in USB serial gadget (console=ttyGS0) works without the Type-C port
+ * controller or the QMP combo PHY. Not for normal use.
+ */
+
+#include "sm8250-realme-spartan.dts"
+
+/ {
+	model = "Realme GT Neo 3T (USB console test)";
+};
+
+&usb_1_dwc3 {
+	dr_mode = "peripheral";
+	maximum-speed = "high-speed";
+	phys = <&usb_1_hsphy>;
+	phy-names = "usb2-phy";
+	/delete-property/ usb-role-switch;
+};
