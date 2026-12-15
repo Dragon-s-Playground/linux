@@ -21,6 +21,12 @@
 			&sink_CPU5
 			&sink_CPU7
 			&sink_L15A
+			&sink_L1P
+			&sink_L2P
+			&sink_L3P
+			&sink_L4P
+			&sink_L6P
+			&sink_L7P
 			&sink_L2C
 			&sink_L3C
 			&sink_L4C
@@ -248,6 +254,18 @@
 		sink_CPU7: CPU7 {
 		};
 		sink_L15A: L15A {
+		};
+		sink_L1P: L1P {
+		};
+		sink_L2P: L2P {
+		};
+		sink_L3P: L3P {
+		};
+		sink_L4P: L4P {
+		};
+		sink_L6P: L6P {
+		};
+		sink_L7P: L7P {
 		};
 		sink_L2C: L2C {
 		};
@@ -689,6 +707,12 @@
 		CPU5 = "/realme-overlay-sink/CPU5";
 		CPU7 = "/realme-overlay-sink/CPU7";
 		L15A = "/realme-overlay-sink/L15A";
+		L1P = "/realme-overlay-sink/L1P";
+		L2P = "/realme-overlay-sink/L2P";
+		L3P = "/realme-overlay-sink/L3P";
+		L4P = "/realme-overlay-sink/L4P";
+		L6P = "/realme-overlay-sink/L6P";
+		L7P = "/realme-overlay-sink/L7P";
 		L2C = "/realme-overlay-sink/L2C";
 		L3C = "/realme-overlay-sink/L3C";
 		L4C = "/realme-overlay-sink/L4C";
