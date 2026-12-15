@@ -770,13 +770,9 @@
 };
 
 /*
- * Display: Samsung AMS662ZS01, 1080x2400, DSC command mode, single DSI, 4 lanes.
- *
- * There is no mainline panel driver yet. &mdss, &mdss_dsi0 and
- * &mdss_dsi0_phy stay disabled (sm8250.dtsi default) so the MSM DRM driver
- * does not take over and blank the bootloader's splash, which simple-framebuffer
- * keeps using. Once a panel driver exists, set the panel compatible in the
- * device .dts and enable &mdss, &mdss_dsi0, &mdss_dsi0_phy and &display_panel.
+ * Display: DSC command mode panel on DSI0, 4 lanes. The device .dts sets the
+ * panel compatible and enables &mdss, &mdss_dsi0, &mdss_dsi0_phy and
+ * &display_panel; until then simple-framebuffer keeps the bootloader's splash.
  */
 &mdss_dsi0 {
 	vdda-supply = <&vreg_l9a_1p2>;
@@ -784,11 +780,13 @@
 	display_panel: panel@0 {
 		reg = <0>;
 		reset-gpios = <&tlmm 75 GPIO_ACTIVE_LOW>;
+		/* Stock: qcom,platform-panel-vout-gpio */
+		enable-gpios = <&tlmm 125 GPIO_ACTIVE_HIGH>;
 		vddio-supply = <&vreg_l14a_1p8>;
 		vci-supply = <&vreg_l13a_3p0>;
 		vdd-supply = <&vreg_l2c_1p15>;
-		pinctrl-0 = <&panel_reset_default &panel_vsync>;
-		pinctrl-1 = <&panel_reset_suspend &panel_vsync>;
+		pinctrl-0 = <&panel_reset_default &panel_enable_default &panel_vsync>;
+		pinctrl-1 = <&panel_reset_suspend &panel_enable_default &panel_vsync>;
 		pinctrl-names = "default", "sleep";
 
 		status = "disabled";
@@ -1205,6 +1203,14 @@
 		function = "gpio";
 		drive-strength = <2>;
 		bias-pull-down;
+	};
+
+	/* Stock: panel vout enable, gpio125 (output high while the panel is on) */
+	panel_enable_default: panel-enable-default-state {
+		pins = "gpio125";
+		function = "gpio";
+		drive-strength = <16>;
+		bias-disable;
 	};
 
 	/* Stock: sde_te_active, gpio66 */

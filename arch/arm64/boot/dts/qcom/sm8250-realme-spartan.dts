@@ -60,6 +60,24 @@
 	};
 };
 
+&display_panel {
+	compatible = "samsung,ams662zs01";
+
+	status = "okay";
+};
+
+&mdss {
+	status = "okay";
+};
+
+&mdss_dsi0 {
+	status = "okay";
+};
+
+&mdss_dsi0_phy {
+	status = "okay";
+};
+
 &slpi {
 	firmware-name = "qcom/sm8250/realme/spartan/slpi.mbn";
 
