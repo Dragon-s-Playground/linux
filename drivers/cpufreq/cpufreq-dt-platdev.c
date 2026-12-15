@@ -184,6 +184,8 @@ static const struct of_device_id blocklist[] __initconst = {
 	{ .compatible = "qcom,sm7325", },
 	{ .compatible = "qcom,sm8150", },
 	{ .compatible = "qcom,sm8250", },
+	/* Oplus ABL replaces the root compatible with the downstream "qcom,kona" */
+	{ .compatible = "qcom,kona", },
 	{ .compatible = "qcom,sm8350", },
 	{ .compatible = "qcom,sm8450", },
 	{ .compatible = "qcom,sm8550", },
