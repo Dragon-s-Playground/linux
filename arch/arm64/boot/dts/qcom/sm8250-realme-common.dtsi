@@ -865,10 +865,13 @@
 		bias-pull-up;
 	};
 
+	/*
+	 * PM8150 GPIO1 is a low-voltage pin with a single power source:
+	 * power-source = <1> is rejected and the whole gpio-keys device fails.
+	 */
 	volume_down_gpio: volume-down-default-state {
 		pins = "gpio1";
 		function = "normal";
-		power-source = <1>;
 		input-enable;
 		bias-pull-up;
 	};
@@ -947,11 +950,10 @@
 	status = "okay";
 };
 
-&pon_resin {
-	linux,code = <KEY_VOLUMEDOWN>;
-
-	status = "okay";
-};
+/*
+ * RESIN is not wired to a button on this phone: Volume Down is PM8150
+ * GPIO1 (gpio-keys), and pressing it gives no RESIN events.
+ */
 
 &q6afedai {
 	dai@20 {
