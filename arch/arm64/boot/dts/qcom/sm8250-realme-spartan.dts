@@ -36,10 +36,8 @@
 
 /*
  * Touchscreen: FocalTech FT3658U (stock focaltech@38 on qupv3_se13_i2c).
- * Not in mainline. "focaltech,ft3518" (edt-ft5x06) is tried first since it is
- * the closest supported FocalTech part; if the chip ID check fails, this
- * needs a dedicated driver. Stock reports at 8x resolution (8640x19200)
- * internally; the size below is the display resolution.
+ * Stock reports at 8x resolution (8640x19200) internally; the size below is
+ * the display resolution.
  */
 &i2c13 {
 	clock-frequency = <400000>;
@@ -47,7 +45,7 @@
 	status = "okay";
 
 	touchscreen@38 {
-		compatible = "focaltech,ft3518";
+		compatible = "focaltech,ft3658u";
 		reg = <0x38>;
 		interrupts-extended = <&tlmm 39 IRQ_TYPE_EDGE_FALLING>;
 		reset-gpios = <&tlmm 38 GPIO_ACTIVE_LOW>;
