@@ -42,7 +42,7 @@
 #define TFA987X_TDM_CFG3_VSE_MSK	BIT(4)
 #define TFA987X_TDM_CFG6		0x26
 #define TFA987X_TDM_CFG6_SPKS_MSK	GENMASK(3,  0)
-#define TFA987X_TDM_CFG6_DCS_MSK	GENMASK(4,  7)
+#define TFA987X_TDM_CFG6_DCS_MSK	GENMASK(7,  4)
 #define TFA987X_TDM_CFG6_CSS_MSK	GENMASK(15, 12)
 #define TFA987X_TDM_CFG7		0x27
 #define TFA987X_TDM_CFG7_VSS_MSK	GENMASK(3,  0)
@@ -281,9 +281,16 @@ static int tfa987x_i2c_probe(struct i2c_client *i2c)
 				 TFA987X_TDM_CFG3_CSE_MSK |
 				 TFA987X_TDM_CFG3_VSE_MSK,
 				 TFA987X_TDM_CFG3_SPKE_MSK);
+	/*
+	 * The DC-DC sink is not used (TDMDCE is off), but its slot (reset
+	 * default 1) must still differ from the speaker slot: with both on
+	 * the same slot the amplifier flags a TDM slot table error.
+	 */
 	regmap_update_bits(rmap, TFA987X_TDM_CFG6,
-				 TFA987X_TDM_CFG6_SPKS_MSK,
-				 FIELD_PREP(TFA987X_TDM_CFG6_SPKS_MSK, channel_index));
+				 TFA987X_TDM_CFG6_SPKS_MSK |
+				 TFA987X_TDM_CFG6_DCS_MSK,
+				 FIELD_PREP(TFA987X_TDM_CFG6_SPKS_MSK, channel_index) |
+				 FIELD_PREP(TFA987X_TDM_CFG6_DCS_MSK, !channel_index));
 
 	if ((rev & 0xff) == 0x72)
 		regmap_update_bits(rmap, TFA987X_MODE1_DET1,
