@@ -61,6 +61,15 @@
 
 #define WORK_REGISTER_OPMODE		0x3c
 #define FACTORY_REGISTER_OPMODE		0x01
+
+/*
+ * FT3658U: touch reports are read starting at register 0x01, and the chip
+ * can come out of reset in its factory (raw data) mode.
+ */
+#define FT3658U_REG_DEVICE_MODE		0x00
+#define FT3658U_DEVICE_MODE_WORK	0x00
+#define FT3658U_DEVICE_MODE_FACTORY	0x40
+#define FT3658U_TDATA_CMD		0x01
 #define PMOD_REGISTER_OPMODE		0xa5
 
 #define TOUCH_EVENT_DOWN		0x00
@@ -126,6 +135,7 @@ struct edt_ft5x06_ts_data {
 
 	struct mutex mutex;
 	bool factory_mode;
+	bool ft3658u;
 	enum edt_pmode suspend_mode;
 	int threshold;
 	int gain;
@@ -150,6 +160,7 @@ struct edt_ft5x06_ts_data {
 
 struct edt_i2c_chip_data {
 	int  max_support_points;
+	bool ft3658u;
 };
 
 static const struct regmap_config edt_ft5x06_i2c_regmap_config = {
@@ -1023,6 +1034,32 @@ static void edt_ft5x06_ts_get_parameters(struct edt_ft5x06_ts_data *tsdata)
 	}
 }
 
+/*
+ * The FT3658U can come out of reset in its factory mode, where it streams
+ * raw sensor data instead of touch points. Switch it to work mode.
+ */
+static void edt_ft3658u_set_work_mode(struct edt_ft5x06_ts_data *tsdata)
+{
+	struct device *dev = &tsdata->client->dev;
+	unsigned int val;
+	int error;
+
+	error = regmap_read(tsdata->regmap, FT3658U_REG_DEVICE_MODE, &val);
+	if (error) {
+		dev_err(dev, "failed to read device mode: %d\n", error);
+		return;
+	}
+
+	if (val == FT3658U_DEVICE_MODE_WORK)
+		return;
+
+	dev_dbg(dev, "device mode 0x%02x, switching to work mode\n", val);
+	error = regmap_write(tsdata->regmap, FT3658U_REG_DEVICE_MODE,
+			     FT3658U_DEVICE_MODE_WORK);
+	if (error)
+		dev_err(dev, "failed to set work mode: %d\n", error);
+}
+
 static void edt_ft5x06_ts_set_tdata_parameters(struct edt_ft5x06_ts_data *tsdata)
 {
 	int crclen;
@@ -1032,6 +1069,12 @@ static void edt_ft5x06_ts_set_tdata_parameters(struct edt_ft5x06_ts_data *tsdata
 		tsdata->tdata_offset = 5;
 		tsdata->point_len = 4;
 		crclen = 1;
+	} else if (tsdata->ft3658u) {
+		/* Register 0x01: gesture ID, number of points, then points. */
+		tsdata->tdata_cmd = FT3658U_TDATA_CMD;
+		tsdata->tdata_offset = 2;
+		tsdata->point_len = 6;
+		crclen = 0;
 	} else {
 		tsdata->tdata_cmd = 0x0;
 		tsdata->tdata_offset = 3;
@@ -1157,6 +1200,7 @@ static int edt_ft5x06_ts_probe(struct i2c_client *client)
 	}
 
 	tsdata->max_support_points = chip_data->max_support_points;
+	tsdata->ft3658u = chip_data->ft3658u;
 
 	tsdata->vcc = devm_regulator_get(&client->dev, "vcc");
 	if (IS_ERR(tsdata->vcc))
@@ -1260,6 +1304,9 @@ static int edt_ft5x06_ts_probe(struct i2c_client *client)
 	 * register read access and ignores writes.
 	 */
 	regmap_read(tsdata->regmap, 0x00, &val);
+
+	if (tsdata->ft3658u)
+		edt_ft3658u_set_work_mode(tsdata);
 
 	edt_ft5x06_ts_set_tdata_parameters(tsdata);
 	edt_ft5x06_ts_set_regs(tsdata);
@@ -1431,6 +1478,9 @@ static int edt_ft5x06_ts_resume(struct device *dev)
 		gpiod_set_value_cansleep(reset_gpio, 0);
 		msleep(300);
 
+		if (tsdata->ft3658u)
+			edt_ft3658u_set_work_mode(tsdata);
+
 		edt_ft5x06_restore_reg_parameters(tsdata);
 		enable_irq(tsdata->client->irq);
 
@@ -1456,6 +1506,11 @@ static const struct edt_i2c_chip_data edt_ft5x06_data = {
 
 static const struct edt_i2c_chip_data edt_ft3518_data = {
 	.max_support_points = 10,
+};
+
+static const struct edt_i2c_chip_data edt_ft3658u_data = {
+	.max_support_points = 10,
+	.ft3658u = true,
 };
 
 static const struct edt_i2c_chip_data edt_ft5452_data = {
@@ -1487,6 +1542,7 @@ static const struct i2c_device_id edt_ft5x06_ts_id[] = {
 	{ .name = "edt-ft5506", .driver_data = (long)&edt_ft5506_data },
 	{ .name = "ev-ft5726", .driver_data = (long)&edt_ft5506_data },
 	{ .name = "ft3518", .driver_data = (long)&edt_ft3518_data },
+	{ .name = "ft3658u", .driver_data = (long)&edt_ft3658u_data },
 	{ .name = "ft5452", .driver_data = (long)&edt_ft5452_data },
 	/* Note no edt- prefix for compatibility with the ft6236.c driver */
 	{ .name = "ft6236", .driver_data = (long)&edt_ft6236_data },
@@ -1504,6 +1560,7 @@ static const struct of_device_id edt_ft5x06_of_match[] = {
 	{ .compatible = "edt,edt-ft5506", .data = &edt_ft5506_data },
 	{ .compatible = "evervision,ev-ft5726", .data = &edt_ft5506_data },
 	{ .compatible = "focaltech,ft3518", .data = &edt_ft3518_data },
+	{ .compatible = "focaltech,ft3658u", .data = &edt_ft3658u_data },
 	{ .compatible = "focaltech,ft5426", .data = &edt_ft5506_data },
 	{ .compatible = "focaltech,ft5452", .data = &edt_ft5452_data },
 	/* Note focaltech vendor prefix for compatibility with ft6236.c */
