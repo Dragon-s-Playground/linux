@@ -36,6 +36,7 @@ properties:
               - mediatek,mt2712-apmixedsys
               - mediatek,mt6735-apmixedsys
               - mediatek,mt6765-apmixedsys
+              - mediatek,mt6771-apmixedsys
               - mediatek,mt6779-apmixed
               - mediatek,mt6795-apmixedsys
               - mediatek,mt7629-apmixedsys
