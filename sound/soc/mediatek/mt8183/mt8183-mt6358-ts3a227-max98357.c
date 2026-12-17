@@ -13,6 +13,7 @@
 #include <sound/pcm_params.h>
 #include <sound/soc.h>
 
+#include "../../codecs/mt6358-accdet.h"
 #include "../../codecs/rt1015.h"
 #include "../../codecs/ts3a227e.h"
 #include "../common/mtk-afe-platform-driver.h"
@@ -115,6 +116,18 @@ static int mt8183_rt1015_i2s_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
 			     0, SNDRV_PCM_FORMAT_LAST);
 
 	params_set_format(params, SNDRV_PCM_FORMAT_S24_LE);
+	return 0;
+}
+
+static int mt8183_tfa9890_i2s_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
+					      struct snd_pcm_hw_params *params)
+{
+	dev_dbg(rtd->dev, "%s(), fix format to S16_LE\n", __func__);
+
+	snd_mask_reset_range(hw_param_mask(params, SNDRV_PCM_HW_PARAM_FORMAT),
+			     0, SNDRV_PCM_FORMAT_LAST);
+
+	params_set_format(params, SNDRV_PCM_FORMAT_S16_LE);
 	return 0;
 }
 
@@ -288,6 +301,11 @@ SND_SOC_DAILINK_DEFS(i2s3_rt1015,
 SND_SOC_DAILINK_DEFS(i2s3_rt1015p,
 	DAILINK_COMP_ARRAY(COMP_CPU("I2S3")),
 	DAILINK_COMP_ARRAY(COMP_CODEC("rt1015p", "HiFi")),
+	DAILINK_COMP_ARRAY(COMP_EMPTY()));
+
+SND_SOC_DAILINK_DEFS(i2s3_tfa9890,
+	DAILINK_COMP_ARRAY(COMP_CPU("I2S3")),
+	DAILINK_COMP_ARRAY(COMP_CODEC(NULL, "tfa989x-hifi")),
 	DAILINK_COMP_ARRAY(COMP_EMPTY()));
 
 SND_SOC_DAILINK_DEFS(i2s5,
@@ -666,6 +684,50 @@ static struct snd_soc_card mt8183_mt6358_ts3a227_rt1015p_card = {
 	.num_dapm_widgets = ARRAY_SIZE(mt8183_mt6358_ts3a227_max98357_dapm_widgets),
 };
 
+static const
+struct snd_kcontrol_new mt8183_mt6358_tfa9890_snd_controls[] = {
+	SOC_DAPM_PIN_SWITCH("Speaker"),
+	SOC_DAPM_PIN_SWITCH("Earpiece"),
+	SOC_DAPM_PIN_SWITCH("Headphone"),
+	SOC_DAPM_PIN_SWITCH("Int Mic"),
+	SOC_DAPM_PIN_SWITCH("Back Mic"),
+	SOC_DAPM_PIN_SWITCH("Headset Mic"),
+};
+
+static const
+struct snd_soc_dapm_widget mt8183_mt6358_tfa9890_dapm_widgets[] = {
+	SND_SOC_DAPM_SPK("Speaker", NULL),
+	SND_SOC_DAPM_SPK("Earpiece", NULL),
+	SND_SOC_DAPM_HP("Headphone", NULL),
+	SND_SOC_DAPM_MIC("Int Mic", NULL),
+	SND_SOC_DAPM_MIC("Back Mic", NULL),
+	SND_SOC_DAPM_MIC("Headset Mic", NULL),
+};
+
+static const
+struct snd_soc_dapm_route mt8183_mt6358_tfa9890_dapm_routes[] = {
+	{"Speaker", NULL, "OUT"},
+	{"Earpiece", NULL, "Receiver"},
+	{"Headphone", NULL, "Headphone L"},
+	{"Headphone", NULL, "Headphone R"},
+	{"AIN0", NULL, "Int Mic"},
+	{"AIN2", NULL, "Back Mic"},
+	{"AIN1", NULL, "Headset Mic"},
+};
+
+static struct snd_soc_card mt8183_mt6358_tfa9890_card = {
+	.name = "mt6771_mt6358_tfa9890",
+	.owner = THIS_MODULE,
+	.dai_link = mt8183_mt6358_ts3a227_dai_links,
+	.num_links = ARRAY_SIZE(mt8183_mt6358_ts3a227_dai_links),
+	.controls = mt8183_mt6358_tfa9890_snd_controls,
+	.num_controls = ARRAY_SIZE(mt8183_mt6358_tfa9890_snd_controls),
+	.dapm_widgets = mt8183_mt6358_tfa9890_dapm_widgets,
+	.num_dapm_widgets = ARRAY_SIZE(mt8183_mt6358_tfa9890_dapm_widgets),
+	.dapm_routes = mt8183_mt6358_tfa9890_dapm_routes,
+	.num_dapm_routes = ARRAY_SIZE(mt8183_mt6358_tfa9890_dapm_routes),
+};
+
 static int
 mt8183_mt6358_ts3a227_max98357_headset_init(struct snd_soc_component *component)
 {
@@ -696,10 +758,36 @@ static struct snd_soc_aux_dev mt8183_mt6358_ts3a227_max98357_headset_dev = {
 };
 
 static int
+mt8183_mt6358_tfa9890_accdet_init(struct snd_soc_component *component)
+{
+	struct mt8183_mt6358_ts3a227_max98357_priv *priv =
+			snd_soc_card_get_drvdata(component->card);
+	int ret;
+
+	ret = snd_soc_card_jack_new_pins(component->card,
+					 "Headset Jack",
+					 SND_JACK_HEADSET |
+					 SND_JACK_BTN_0 | SND_JACK_BTN_1 |
+					 SND_JACK_BTN_2 | SND_JACK_BTN_3,
+					 &priv->headset_jack,
+					 mt8183_mt6358_ts3a227_max98357_jack_pins,
+					 ARRAY_SIZE(mt8183_mt6358_ts3a227_max98357_jack_pins));
+	if (ret)
+		return ret;
+
+	return mt6358_accdet_enable_jack_detect(component, &priv->headset_jack);
+}
+
+static struct snd_soc_aux_dev mt8183_mt6358_tfa9890_accdet_dev = {
+	.dlc = COMP_EMPTY(),
+	.init = mt8183_mt6358_tfa9890_accdet_init,
+};
+
+static int
 mt8183_mt6358_ts3a227_max98357_dev_probe(struct platform_device *pdev)
 {
 	struct snd_soc_card *card;
-	struct device_node *platform_node, *ec_codec, *hdmi_codec;
+	struct device_node *platform_node, *ec_codec, *hdmi_codec, *spk_codec;
 	struct snd_soc_dai_link *dai_link;
 	struct mt8183_mt6358_ts3a227_max98357_priv *priv;
 	int ret, i;
@@ -721,6 +809,20 @@ mt8183_mt6358_ts3a227_max98357_dev_probe(struct platform_device *pdev)
 	ec_codec = of_parse_phandle(pdev->dev.of_node, "mediatek,ec-codec", 0);
 	hdmi_codec = of_parse_phandle(pdev->dev.of_node,
 				      "mediatek,hdmi-codec", 0);
+	spk_codec = of_parse_phandle(pdev->dev.of_node,
+				     "mediatek,speaker-codec", 0);
+
+	if (card == &mt8183_mt6358_tfa9890_card) {
+		if (!spk_codec) {
+			dev_err(&pdev->dev,
+				"Property 'mediatek,speaker-codec' missing or invalid\n");
+			ret = -EINVAL;
+			goto out;
+		}
+		i2s3_tfa9890_codecs[0].of_node = spk_codec;
+		if (of_device_is_compatible(spk_codec, "nxp,tfa9894"))
+			i2s3_tfa9890_codecs[0].dai_name = "tfa9894-hifi";
+	}
 
 	for_each_card_prelinks(card, i, dai_link) {
 		if (ec_codec && strcmp(dai_link->name, "Wake on Voice") == 0) {
@@ -775,6 +877,19 @@ mt8183_mt6358_ts3a227_max98357_dev_probe(struct platform_device *pdev)
 				dai_link->platforms = i2s3_rt1015p_platforms;
 				dai_link->num_platforms =
 					ARRAY_SIZE(i2s3_rt1015p_platforms);
+			} else if (card == &mt8183_mt6358_tfa9890_card) {
+				dai_link->be_hw_params_fixup =
+					mt8183_tfa9890_i2s_hw_params_fixup;
+				dai_link->ops = &mt8183_mt6358_i2s_ops;
+				dai_link->cpus = i2s3_tfa9890_cpus;
+				dai_link->num_cpus =
+					ARRAY_SIZE(i2s3_tfa9890_cpus);
+				dai_link->codecs = i2s3_tfa9890_codecs;
+				dai_link->num_codecs =
+					ARRAY_SIZE(i2s3_tfa9890_codecs);
+				dai_link->platforms = i2s3_tfa9890_platforms;
+				dai_link->num_platforms =
+					ARRAY_SIZE(i2s3_tfa9890_platforms);
 			}
 		}
 
@@ -801,6 +916,16 @@ mt8183_mt6358_ts3a227_max98357_dev_probe(struct platform_device *pdev)
 	if (mt8183_mt6358_ts3a227_max98357_headset_dev.dlc.of_node) {
 		card->aux_dev = &mt8183_mt6358_ts3a227_max98357_headset_dev;
 		card->num_aux_devs = 1;
+	}
+
+	if (card == &mt8183_mt6358_tfa9890_card) {
+		mt8183_mt6358_tfa9890_accdet_dev.dlc.of_node =
+			of_parse_phandle(pdev->dev.of_node,
+					 "mediatek,accdet", 0);
+		if (mt8183_mt6358_tfa9890_accdet_dev.dlc.of_node) {
+			card->aux_dev = &mt8183_mt6358_tfa9890_accdet_dev;
+			card->num_aux_devs = 1;
+		}
 	}
 
 	priv = devm_kzalloc_obj(&pdev->dev, *priv);
@@ -853,6 +978,7 @@ out:
 	of_node_put(platform_node);
 	of_node_put(ec_codec);
 	of_node_put(hdmi_codec);
+	of_node_put(spk_codec);
 	return ret;
 }
 
@@ -873,6 +999,10 @@ static const struct of_device_id mt8183_mt6358_ts3a227_max98357_dt_match[] = {
 	{
 		.compatible = "mediatek,mt8183_mt6358_ts3a227_rt1015p",
 		.data = &mt8183_mt6358_ts3a227_rt1015p_card,
+	},
+	{
+		.compatible = "mediatek,mt6771_mt6358_tfa9890",
+		.data = &mt8183_mt6358_tfa9890_card,
 	},
 	{}
 };
