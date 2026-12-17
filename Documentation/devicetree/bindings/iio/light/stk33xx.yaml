@@ -22,6 +22,7 @@ properties:
       - enum:
           - sensortek,stk3310
           - sensortek,stk3311
+          - sensortek,stk3331
           - sensortek,stk3335
       - items:
           - enum:
