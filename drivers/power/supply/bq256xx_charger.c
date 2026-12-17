@@ -2,6 +2,7 @@
 // BQ256XX Battery Charger Driver
 // Copyright (C) 2020 Texas Instruments Incorporated - http://www.ti.com/
 
+#include <linux/delay.h>
 #include <linux/devm-helpers.h>
 #include <linux/err.h>
 #include <linux/i2c.h>
@@ -148,6 +149,8 @@
 #define BQ256XX_WATCHDOG_DIS	0
 #define BQ256XX_WDT_BIT_SHIFT	4
 
+#define BQ25601D_IINDET_EN		BIT(7)
+
 #define BQ256XX_REG_RST		BIT(7)
 
 /**
@@ -229,6 +232,9 @@ enum bq256xx_id {
  * @state: device status and faults
  * @monitor: delayed charge policy work
  * @managed: enforce input and battery temperature limits
+ * @detect_input: repeat BC1.2 detection before advertising USB data
+ * @detected: detection already run for this cable insertion
+ * @detection_failed: keep the conservative input limit until unplug
  * @limits: stop and derating thresholds in tenths of a degree Celsius
  * @zone: last applied charge mode
  * @watchdog_timer: watchdog timer value in milliseconds
@@ -255,6 +261,9 @@ struct bq256xx_device {
 	struct bq256xx_state state;
 	struct delayed_work monitor;
 	bool managed;
+	bool detect_input;
+	bool detected;
+	bool detection_failed;
 	int limits[4];
 	int zone;
 	int watchdog_timer;
@@ -894,6 +903,48 @@ static int bq25601d_stop(struct bq256xx_device *bq)
 	return bq256xx_set_charge_type(bq, POWER_SUPPLY_CHARGE_TYPE_NONE);
 }
 
+static void bq256xx_extcon_update(struct bq256xx_device *bq, bool online);
+
+static int bq25601d_detect_input(struct bq256xx_device *bq, unsigned int *status)
+{
+	unsigned int val;
+	int ret;
+
+	if (!(*status & BQ256XX_PG_STAT_MASK)) {
+		if (bq->detected)
+			bq256xx_extcon_update(bq, false);
+		bq->detected = false;
+		return 0;
+	}
+
+	if (bq->detected)
+		return 0;
+
+	/* Allow the PHY to release the pull-up and route D+/D- to the IC. */
+	msleep(300);
+	ret = regmap_update_bits(bq->regmap, BQ256XX_CHARGER_CONTROL_3,
+				 BQ25601D_IINDET_EN, BQ25601D_IINDET_EN);
+	if (!ret)
+		ret = regmap_read_poll_timeout(bq->regmap, BQ256XX_CHARGER_CONTROL_3,
+					       val, !(val & BQ25601D_IINDET_EN),
+					       50000, 1200000);
+	bq->detection_failed = !!ret;
+	if (ret)
+		dev_warn(bq->dev, "USB detection failed: %d\n", ret);
+
+	ret = regmap_read(bq->regmap, BQ256XX_CHARGER_STATUS_0, status);
+	if (ret || !(*status & BQ256XX_PG_STAT_MASK))
+		return ret;
+
+	bq->detected = true;
+	if ((*status & BQ256XX_VBUS_STAT_MASK) != BQ256XX_VBUS_STAT_USB_DCP)
+		bq256xx_extcon_update(bq, true);
+	dev_info(bq->dev, "Input detection: VBUS_STAT=%u\n",
+		 (unsigned int)(*status & BQ256XX_VBUS_STAT_MASK) >> 5);
+	power_supply_changed(bq->charger);
+	return 0;
+}
+
 static int bq25601d_apply_limits(struct bq256xx_device *bq, int *zone)
 {
 	union power_supply_propval temp;
@@ -905,11 +956,18 @@ static int bq25601d_apply_limits(struct bq256xx_device *bq, int *zone)
 	if (ret)
 		return ret;
 
+	if (bq->detect_input) {
+		ret = bq25601d_detect_input(bq, &status);
+		if (ret)
+			return ret;
+	}
+
 	if (!(status & BQ256XX_PG_STAT_MASK) ||
 	    (status & BQ256XX_VBUS_STAT_MASK) == BQ256XX_VBUS_STAT_NO_INPUT ||
 	    (status & BQ256XX_VBUS_STAT_MASK) == BQ256XX_VBUS_STAT_USB_OTG)
 		status = 0;
-	limit = bq25601d_input_limit(status, bq->init_data.iindpm);
+	limit = bq25601d_input_limit(bq->detection_failed ? 0 : status,
+				      bq->init_data.iindpm);
 	ret = bq256xx_set_input_curr_lim(bq, limit);
 	if (ret || !status)
 		return ret;
@@ -1345,7 +1403,8 @@ static int bq256xx_extcon_init(struct bq256xx_device *bq)
 		return ret;
 	}
 
-	bq256xx_extcon_update(bq, !!(charger_status_0 & BQ256XX_PG_STAT_MASK));
+	if (!bq->detect_input)
+		bq256xx_extcon_update(bq, !!(charger_status_0 & BQ256XX_PG_STAT_MASK));
 
 	return 0;
 }
@@ -1370,7 +1429,8 @@ static irqreturn_t bq256xx_irq_handler_thread(int irq, void *private)
 		goto irq_out;
 
 	case CHANGED_VBUS:
-		bq256xx_extcon_update(bq, state.online);
+		if (!bq->detect_input)
+			bq256xx_extcon_update(bq, state.online);
 		fallthrough;
 	case CHANGED_OTHER:
 		mutex_lock(&bq->lock);
@@ -1957,6 +2017,7 @@ static int bq256xx_probe(struct i2c_client *client)
 				return -EINVAL;
 		}
 		bq->managed = true;
+		bq->detect_input = device_property_read_bool(dev, "ti,repeat-input-detection");
 	}
 
 	INIT_WORK(&bq->usb_work, bq256xx_usb_work);
