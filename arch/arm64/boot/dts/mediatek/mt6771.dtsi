@@ -103,6 +103,10 @@
 	compatible = "mediatek,mt6765-spi";
 };
 
+&apmixedsys {
+	compatible = "mediatek,mt6771-apmixedsys", "syscon";
+};
+
 &thermal {
 	compatible = "mediatek,mt6771-thermal";
 };
