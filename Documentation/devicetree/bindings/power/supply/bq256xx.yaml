@@ -70,6 +70,13 @@ properties:
     $ref: /schemas/types.yaml#/definitions/phandle
     description: Fuel gauge monitoring the cell connected to the charger.
 
+  "#cooling-cells":
+    const: 2
+    description: |
+      Maximum charging levels for thermal management. State 0 allows
+      normal charging, state 1 halves the charge current limit and
+      state 2 pauses charging. Battery temperature limits still apply.
+
   ti,repeat-input-detection:
     type: boolean
     description: |
@@ -97,6 +104,7 @@ required:
   - monitored-battery
 
 dependencies:
+  "#cooling-cells": ["ti,charge-temperature-limits-celsius"]
   ti,repeat-input-detection: ["ti,charge-temperature-limits-celsius"]
   ti,charge-temperature-limits-celsius: ["ti,external-fuel-gauge"]
 
