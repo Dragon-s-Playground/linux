@@ -3,6 +3,7 @@
 // Copyright (C) 2018 Texas Instruments Incorporated - https://www.ti.com/
 
 #include <linux/bits.h>
+#include <linux/delay.h>
 #include <linux/gpio/consumer.h>
 #include <linux/i2c.h>
 #include <linux/module.h>
@@ -23,6 +24,7 @@
 #define LM3697_CTRL_A_B_BRT_CFG		0x16
 #define LM3697_CTRL_A_FS_CURR_CFG	0x17
 #define LM3697_CTRL_B_FS_CURR_CFG	0x18
+#define LM3697_BOOST_CTL		0x1a
 #define LM3697_PWM_CFG			0x1c
 #define LM3697_CTRL_A_BRT_LSB		0x20
 #define LM3697_CTRL_A_BRT_MSB		0x21
@@ -167,10 +169,12 @@ static int lm3697_init(struct lm3697 *priv)
 {
 	struct device *dev = priv->dev;
 	struct lm3697_led *led;
+	u32 val;
 	int i, ret;
 
 	if (priv->enable_gpio) {
 		gpiod_direction_output(priv->enable_gpio, 1);
+		usleep_range(1000, 2000);
 	} else {
 		ret = regmap_write(priv->regmap, LM3697_RESET, LM3697_SW_RESET);
 		if (ret) {
@@ -188,6 +192,14 @@ static int lm3697_init(struct lm3697 *priv)
 	ret = regmap_write(priv->regmap, LM3697_OUTPUT_CONFIG, priv->bank_cfg);
 	if (ret)
 		dev_err(dev, "Cannot write OUTPUT config\n");
+
+	if (!device_property_read_u32(dev, "ti,boost-ctl", &val))
+		if (regmap_write(priv->regmap, LM3697_BOOST_CTL, val))
+			dev_err(dev, "Cannot write BOOST_CTL config\n");
+
+	if (!device_property_read_u32(dev, "ti,pwm-cfg", &val))
+		if (regmap_write(priv->regmap, LM3697_PWM_CFG, val))
+			dev_err(dev, "Cannot write PWM_CFG config\n");
 
 	for (i = 0; i < priv->num_banks; i++) {
 		led = &priv->leds[i];
