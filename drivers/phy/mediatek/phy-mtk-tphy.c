@@ -19,6 +19,7 @@
 #include <linux/platform_device.h>
 #include <linux/regmap.h>
 
+#include <linux/phy/phy-mtk-tphy.h>
 #include "phy-mtk-io.h"
 
 /* version V1 sub-banks offset base address */
@@ -1444,8 +1445,21 @@ static int mtk_phy_set_mode(struct phy *phy, enum phy_mode mode, int submode)
 	struct mtk_phy_instance *instance = phy_get_drvdata(phy);
 	struct mtk_tphy *tphy = dev_get_drvdata(phy->dev.parent);
 
-	if (instance->type == PHY_TYPE_USB2)
+	if (instance->type != PHY_TYPE_USB2)
+		return 0;
+
+	if (mode == PHY_MODE_USB_DEVICE && submode) {
+		void __iomem *acr6 = instance->u2_banks.com + U3P_USBPHYACR6;
+
+		if (submode == MTK_TPHY_BC11_ENABLE)
+			mtk_phy_set_bits(acr6, PA6_RG_U2_BC11_SW_EN);
+		else if (submode == MTK_TPHY_BC11_DISABLE)
+			mtk_phy_clear_bits(acr6, PA6_RG_U2_BC11_SW_EN);
+		else
+			return -EINVAL;
+	} else {
 		u2_phy_instance_set_mode(tphy, instance, mode);
+	}
 
 	return 0;
 }
