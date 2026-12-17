@@ -294,16 +294,14 @@
 	};
 };
 
-/*
- * Micro-USB port as a USB 2.0 device. VBUS comes from the PC, so no
- * extcon or charger driver is needed for gadget mode.
- */
+/* Let the charger classify VBUS before the gadget drives D+/D-. */
 &ssusb {
 	/* USB 2.0 only: keep the SuperSpeed port off */
 	phys = <&u2port0 PHY_TYPE_USB2>;
 	mediatek,u3p-dis-msk = <1>;
 	maximum-speed = "high-speed";
 	dr_mode = "peripheral";
+	extcon = <&f11_charger>;
 	status = "okay";
 };
 
@@ -763,12 +761,13 @@
 	status = "okay";
 
 	/* bq25601d (part ID 0x11): the bq25890h footprint is empty */
-	charger@6b {
+	f11_charger: charger@6b {
 		compatible = "ti,bq25601d";
 		reg = <0x6b>;
 		interrupts-extended = <&pio 91 IRQ_TYPE_EDGE_FALLING>;
 		pinctrl-names = "default";
 		pinctrl-0 = <&charger_irq_pins>;
+		ti,repeat-input-detection;
 		ti,external-fuel-gauge = <&fuel_gauge>;
 		ti,charge-temperature-limits-celsius = <0 10 40 45>;
 		monitored-battery = <&battery>;
