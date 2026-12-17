@@ -7,6 +7,7 @@
  * Author: Chunfeng Yun <chunfeng.yun@mediatek.com>
  */
 
+#include <linux/phy/phy-mtk-tphy.h>
 #include <linux/string_choices.h>
 #include "mtu3.h"
 #include "mtu3_trace.h"
@@ -496,6 +497,11 @@ static int mtu3_gadget_pullup(struct usb_gadget *gadget, int is_on)
 
 	pm_runtime_get_sync(mtu->dev);
 
+	/* Hand D+/D- back to the controller before enabling the pull-up. */
+	if (is_on && mtu->vbus_nb.notifier_call)
+		phy_set_mode_ext(mtu->ssusb->phys[0], PHY_MODE_USB_DEVICE,
+				 MTK_TPHY_BC11_DISABLE);
+
 	/* we'd rather not pullup unless the device is active. */
 	spin_lock_irqsave(&mtu->lock, flags);
 
@@ -509,6 +515,11 @@ static int mtu3_gadget_pullup(struct usb_gadget *gadget, int is_on)
 	}
 
 	spin_unlock_irqrestore(&mtu->lock, flags);
+	if (!is_on && mtu->vbus_nb.notifier_call) {
+		usb_gadget_set_state(gadget, USB_STATE_NOTATTACHED);
+		phy_set_mode_ext(mtu->ssusb->phys[0], PHY_MODE_USB_DEVICE,
+				 MTK_TPHY_BC11_ENABLE);
+	}
 	pm_runtime_put(mtu->dev);
 
 	return 0;
@@ -705,8 +716,22 @@ static void mtu3_gadget_init_eps(struct mtu3 *mtu)
 	}
 }
 
+static int mtu3_vbus_event(struct notifier_block *nb, unsigned long event,
+			    void *data)
+{
+	struct mtu3 *mtu = container_of(nb, struct mtu3, vbus_nb);
+
+	usb_udc_vbus_handler(&mtu->g, !!event);
+	return NOTIFY_OK;
+}
+
 int mtu3_gadget_setup(struct mtu3 *mtu)
 {
+	struct ssusb_mtk *ssusb = mtu->ssusb;
+	struct extcon_dev *edev = ssusb->otg_switch.edev;
+	int ret;
+
+
 	mtu->g.ops = &mtu3_gadget_ops;
 	mtu->g.max_speed = mtu->max_speed;
 	mtu->g.speed = USB_SPEED_UNKNOWN;
@@ -718,11 +743,28 @@ int mtu3_gadget_setup(struct mtu3 *mtu)
 
 	mtu3_gadget_init_eps(mtu);
 
-	return usb_add_gadget_udc(mtu->dev, &mtu->g);
+	ret = usb_add_gadget_udc(mtu->dev, &mtu->g);
+	if (ret || !edev || ssusb->dr_mode != USB_DR_MODE_PERIPHERAL ||
+	    !ssusb->num_phys)
+		return ret;
+
+	mtu->vbus_nb.notifier_call = mtu3_vbus_event;
+	ret = extcon_register_notifier(edev, EXTCON_USB, &mtu->vbus_nb);
+	if (ret) {
+		mtu->vbus_nb.notifier_call = NULL;
+		usb_del_gadget_udc(&mtu->g);
+		return ret;
+	}
+
+	usb_udc_vbus_handler(&mtu->g, extcon_get_state(edev, EXTCON_USB) > 0);
+	return 0;
 }
 
 void mtu3_gadget_cleanup(struct mtu3 *mtu)
 {
+	if (mtu->vbus_nb.notifier_call)
+		extcon_unregister_notifier(mtu->ssusb->otg_switch.edev,
+					   EXTCON_USB, &mtu->vbus_nb);
 	usb_del_gadget_udc(&mtu->g);
 }
 

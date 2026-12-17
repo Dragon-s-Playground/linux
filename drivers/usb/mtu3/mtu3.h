@@ -349,6 +349,7 @@ struct mtu3 {
 
 	struct dma_pool	*qmu_gpd_pool;
 	enum mtu3_g_ep0_state ep0_state;
+	struct notifier_block vbus_nb;
 	struct usb_gadget g;	/* the gadget */
 	struct usb_gadget_driver *gadget_driver;
 	struct mtu3_request ep0_req;
