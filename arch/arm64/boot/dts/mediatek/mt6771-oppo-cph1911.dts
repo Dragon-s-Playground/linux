@@ -769,6 +769,7 @@
 		interrupts-extended = <&pio 91 IRQ_TYPE_EDGE_FALLING>;
 		pinctrl-names = "default";
 		pinctrl-0 = <&charger_irq_pins>;
+		ti,external-fuel-gauge;
 		monitored-battery = <&battery>;
 		input-current-limit-microamp = <2000000>;
 	};
