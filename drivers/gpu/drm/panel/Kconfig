@@ -1341,6 +1341,16 @@ config DRM_PANEL_SYNAPTICS_R63353
 	  Say Y if you want to enable support for panels based on the
 	  Synaptics R63353 controller.
 
+config DRM_PANEL_SYNAPTICS_TD4330
+	tristate "Synaptics TD4330-based panels"
+	depends on OF
+	depends on DRM_MIPI_DSI
+	depends on BACKLIGHT_CLASS_DEVICE
+	help
+	  Say Y if you want to enable support for 1080x2340 DSI panels
+	  driven by the Synaptics TD4330 touch and display driver, as on
+	  the OPPO F11. The panel is run in video mode.
+
 config DRM_PANEL_SYNAPTICS_TDDI
 	tristate "Synaptics TDDI display panels"
 	depends on OF
