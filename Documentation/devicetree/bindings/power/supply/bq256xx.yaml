@@ -66,6 +66,10 @@ properties:
       Interrupt sends an active low, 256 μs pulse to host to report the charger
       device status and faults.
 
+  ti,external-fuel-gauge:
+    type: boolean
+    description: A separate fuel gauge monitors the battery connected to the charger.
+
   ti,no-thermistor:
     type: boolean
     description: Indicates that no thermistor is connected to the TS pin
