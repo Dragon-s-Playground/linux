@@ -2885,6 +2885,13 @@ config SND_SOC_MT6358
 	  Enable support for the platform which uses MT6358 as
 	  external codec device.
 
+config SND_SOC_MT6358_ACCDET
+	tristate "MediaTek MT6358 ACCDET driver"
+	depends on MFD_MT6397 && IIO
+	help
+	  ACCDET means Accessory Detection technology for MediaTek MT6358 PMIC
+	  headset jack and button detection.
+
 config SND_SOC_MT6359
 	tristate "MediaTek MT6359 Codec"
 	depends on MTK_PMIC_WRAP

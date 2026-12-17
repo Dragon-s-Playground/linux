@@ -2,6 +2,7 @@
 /*
  * Copyright (c) 2020 MediaTek Inc.
  */
+#include <dt-bindings/iio/adc/mediatek,mt6358-auxadc.h>
 #include <dt-bindings/input/input.h>
 
 &pwrap {
@@ -18,6 +19,13 @@
 		mt6358codec: audio-codec {
 			compatible = "mediatek,mt6358-sound";
 			mediatek,dmic-mode = <0>; /* two-wires */
+		};
+
+		mt6358accdet: accdet {
+			compatible = "mediatek,mt6358-accdet";
+			io-channels = <&pmic_adc MT6358_AUXADC_ACCDET>;
+			io-channel-names = "accdet";
+			status = "disabled";
 		};
 
 		mt6358regulator: regulators {
