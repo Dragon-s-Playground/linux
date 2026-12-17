@@ -67,8 +67,19 @@ properties:
       device status and faults.
 
   ti,external-fuel-gauge:
-    type: boolean
-    description: A separate fuel gauge monitors the battery connected to the charger.
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description: Fuel gauge monitoring the cell connected to the charger.
+
+  ti,charge-temperature-limits-celsius:
+    description: |
+      Battery charging temperature limits for the BQ25601D. The external
+      gauge supplies the cell temperature. Inside the outer limits but
+      outside the inner limits, reduce charge current and voltage.
+    items:
+      - description: Stop charging at or below this temperature.
+      - description: Reduce charging at or below this temperature.
+      - description: Reduce charging at or above this temperature.
+      - description: Stop charging at or above this temperature.
 
   ti,no-thermistor:
     type: boolean
@@ -79,7 +90,16 @@ required:
   - reg
   - monitored-battery
 
+dependencies:
+  ti,charge-temperature-limits-celsius: ["ti,external-fuel-gauge"]
+
 allOf:
+  - if:
+      required: ["ti,charge-temperature-limits-celsius"]
+    then:
+      properties:
+        compatible:
+          const: ti,bq25601d
   - $ref: power-supply.yaml#
   - if:
       properties:
