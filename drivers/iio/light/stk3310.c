@@ -33,6 +33,7 @@
 #define STK3310_REG_PSCTRL			0x01
 #define STK3310_REG_ALSCTRL			0x02
 #define STK3310_REG_INT				0x04
+#define STK3331_REG_WAIT			0x05
 #define STK3310_REG_THDH_PS			0x06
 #define STK3310_REG_THDL_PS			0x08
 #define STK3310_REG_FLAG			0x10
@@ -51,6 +52,7 @@
 
 #define STK3310_STATE_EN_PS			BIT(0)
 #define STK3310_STATE_EN_ALS			BIT(1)
+#define STK3331_STATE_EN_WAIT			BIT(2)
 #define STK3310_STATE_STANDBY			0x00
 
 #define STK3013_CHIP_ID_VAL			0x31
@@ -59,6 +61,7 @@
 #define STK3311A_CHIP_ID_VAL			0x15
 #define STK3311S34_CHIP_ID_VAL			0x1E
 #define STK3311X_CHIP_ID_VAL			0x12
+#define STK3331_CHIP_ID_VAL			0x5E
 #define STK3335_CHIP_ID_VAL			0x51
 #define STK36C61_CHIP_ID_VAL			0x95
 #define STK3310_PSINT_EN			0x01
@@ -151,6 +154,7 @@ struct stk3310_data {
 	u32 ps_thdl;
 	u32 ps_thdh;
 	u32 ps_near_level;
+	bool ps_only;
 	bool als_enabled;
 	bool ps_enabled;
 	bool ps_int_enabled;
@@ -233,6 +237,16 @@ static const struct iio_chan_spec stk3310_channels[] = {
 	STK3310_PROXIMITY_CHANNEL,
 };
 
+/* STK3331 uses different gain and integration time encodings. */
+static const struct iio_chan_spec stk3331_channels[] = {
+	{
+		.type = IIO_PROXIMITY,
+		.address = STK3310_REG_PS_DATA_MSB,
+		.info_mask_separate = BIT(IIO_CHAN_INFO_RAW),
+		.ext_info = stk3310_ext_info,
+	},
+};
+
 static const struct iio_chan_spec stk36c61_channels[] = {
 	STK3310_LIGHT_CHANNEL,
 	STK3310_PROXIMITY_CHANNEL,
@@ -258,6 +272,12 @@ static const struct stk3310_chip_info stk3310_chip_info = {
 	.name = STK3310_DRIVER_NAME,
 	.channels = stk3310_channels,
 	.num_channels = ARRAY_SIZE(stk3310_channels),
+};
+
+static const struct stk3310_chip_info stk3331_chip_info = {
+	.name = "stk3331",
+	.channels = stk3331_channels,
+	.num_channels = ARRAY_SIZE(stk3331_channels),
 };
 
 static const struct stk3310_chip_info stk36c61_chip_info = {
@@ -561,6 +581,10 @@ static int stk3310_read_avail(struct iio_dev *indio_dev,
 	}
 }
 
+static const struct iio_info stk3331_info = {
+	.read_raw = stk3310_read_raw,
+};
+
 static const struct iio_info stk3310_info = {
 	.read_raw		= stk3310_read_raw,
 	.write_raw		= stk3310_write_raw,
@@ -606,6 +630,20 @@ static int stk3310_init(struct iio_dev *indio_dev)
 	ret = regmap_read(data->regmap, STK3310_REG_ID, &chipid);
 	if (ret < 0)
 		return ret;
+
+	if (data->ps_only) {
+		if (chipid != STK3331_CHIP_ID_VAL)
+			return dev_err_probe(&client->dev, -ENODEV,
+					     "Unexpected STK3331 ID %#x\n", chipid);
+
+		/* Space IR pulses by (64 + 1) * 1.54 ms in PS-only mode. */
+		ret = regmap_write(data->regmap, STK3331_REG_WAIT, 64);
+		if (ret)
+			return ret;
+
+		return stk3310_set_state(data, STK3310_STATE_EN_PS |
+					STK3331_STATE_EN_WAIT);
+	}
 
 	ret = stk3310_check_chip_id(chipid);
 	if (ret < 0)
@@ -752,7 +790,11 @@ static int stk3310_probe(struct i2c_client *client)
 	if (ret < 0)
 		return ret;
 
-	indio_dev->info = &stk3310_info;
+	data->ps_only = chip_info == &stk3331_chip_info;
+	if (data->ps_only)
+		indio_dev->info = &stk3331_info;
+	else
+		indio_dev->info = &stk3310_info;
 	indio_dev->name = chip_info->name;
 	indio_dev->modes = INDIO_DIRECT_MODE;
 	indio_dev->channels = chip_info->channels;
@@ -762,7 +804,7 @@ static int stk3310_probe(struct i2c_client *client)
 	if (ret < 0)
 		return ret;
 
-	if (client->irq > 0) {
+	if (client->irq > 0 && !data->ps_only) {
 		ret = devm_request_threaded_irq(&client->dev, client->irq,
 						stk3310_irq_handler,
 						stk3310_irq_event_handler,
@@ -814,12 +856,16 @@ static int stk3310_suspend(struct device *dev)
 
 static int stk3310_resume(struct device *dev)
 {
+	struct iio_dev *indio_dev = i2c_get_clientdata(to_i2c_client(dev));
 	u8 state = 0;
 	struct stk3310_data *data;
 	__be16 buf;
 	int ret;
 
-	data = iio_priv(i2c_get_clientdata(to_i2c_client(dev)));
+	data = iio_priv(indio_dev);
+	if (data->ps_only)
+		return stk3310_init(indio_dev);
+
 	if (data->ps_enabled)
 		state |= STK3310_STATE_EN_PS;
 	if (data->als_enabled)
@@ -865,6 +911,7 @@ static const struct i2c_device_id stk3310_i2c_id[] = {
 	{ .name = "stk3013", .driver_data = (kernel_ulong_t)&stk3310_chip_info },
 	{ .name = "stk3310", .driver_data = (kernel_ulong_t)&stk3310_chip_info },
 	{ .name = "stk3311", .driver_data = (kernel_ulong_t)&stk3310_chip_info },
+	{ .name = "stk3331", .driver_data = (kernel_ulong_t)&stk3331_chip_info },
 	{ .name = "stk3335", .driver_data = (kernel_ulong_t)&stk3310_chip_info },
 	{ .name = "stk36c61", .driver_data = (kernel_ulong_t)&stk36c61_chip_info },
 	{ }
@@ -883,6 +930,7 @@ static const struct of_device_id stk3310_of_match[] = {
 	{ .compatible = "sensortek,stk3013", .data = &stk3310_chip_info },
 	{ .compatible = "sensortek,stk3310", .data = &stk3310_chip_info },
 	{ .compatible = "sensortek,stk3311", .data = &stk3310_chip_info },
+	{ .compatible = "sensortek,stk3331", .data = &stk3331_chip_info },
 	{ .compatible = "sensortek,stk3335", .data = &stk3310_chip_info },
 	{ .compatible = "sensortek,stk36c61", .data = &stk36c61_chip_info },
 	{ }
