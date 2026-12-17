@@ -18,6 +18,18 @@
 	compatible = "oppo,cph1911", "mediatek,mt6771";
 	chassis-type = "handset";
 
+	/*
+	 * 3985 mAh design (gauge). Stock charges at 2.1 A to 4.385 V with
+	 * software thermal derating; nothing derates here, so stay below.
+	 */
+	battery: battery {
+		compatible = "simple-battery";
+		charge-full-design-microamp-hours = <3985000>;
+		constant-charge-current-max-microamp = <1500000>;
+		constant-charge-voltage-max-microvolt = <4368000>;
+		charge-term-current-microamp = <200000>;
+	};
+
 	aliases {
 		mmc0 = &mmc0;
 		serial0 = &uart0;
@@ -743,6 +755,39 @@
 	};
 };
 
+/* Charger bus (stock: bq25601d at 0x6b or bq25890h at 0x6a, one is fitted) */
+&i2c11 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c11_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
+
+	/* bq25601d (part ID 0x11): the bq25890h footprint is empty */
+	charger@6b {
+		compatible = "ti,bq25601d";
+		reg = <0x6b>;
+		interrupts-extended = <&pio 91 IRQ_TYPE_EDGE_FALLING>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&charger_irq_pins>;
+		monitored-battery = <&battery>;
+		input-current-limit-microamp = <2000000>;
+	};
+};
+
+/* Battery bus: fuel gauge, plus the VOOC MCU at 0x52 (left alone) */
+&i2c6 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c6_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
+
+	fuel-gauge@55 {
+		/* OPPO calls it bq27541, but it reports device type 0x0421 */
+		compatible = "ti,bq27411";
+		reg = <0x55>;
+	};
+};
+
 &mipi_tx0 {
 	status = "okay";
 };
@@ -831,6 +876,31 @@
 		pins-bus {
 			pinmux = <PINMUX_GPIO50__FUNC_SCL3>,
 				 <PINMUX_GPIO51__FUNC_SDA3>;
+			mediatek,pull-up-adv = <3>;
+		};
+	};
+
+	i2c6_pins: i2c6-pins {
+		pins-bus {
+			pinmux = <PINMUX_GPIO11__FUNC_SCL6>,
+				 <PINMUX_GPIO12__FUNC_SDA6>;
+			bias-disable;
+		};
+	};
+
+	charger_irq_pins: charger-irq-pins {
+		pins-irq {
+			pinmux = <PINMUX_GPIO91__FUNC_GPIO91>;
+			input-enable;
+			/* Pulls on this pin are set through R1/R0 */
+			bias-pull-up = <MTK_PUPD_SET_R1R0_01>;
+		};
+	};
+
+	i2c11_pins: i2c11-pins {
+		pins-bus {
+			pinmux = <PINMUX_GPIO48__FUNC_SCL5>,
+				 <PINMUX_GPIO49__FUNC_SDA5>;
 			mediatek,pull-up-adv = <3>;
 		};
 	};
