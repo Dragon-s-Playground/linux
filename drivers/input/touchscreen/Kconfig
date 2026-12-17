@@ -1299,6 +1299,19 @@ config TOUCHSCREEN_SURFACE3_SPI
 	  To compile this driver as a module, choose M here: the
 	  module will be called surface3_spi.
 
+config TOUCHSCREEN_SYNAPTICS_TCM_SPI
+	tristate "Synaptics TouchComm zeroflash touchscreen (SPI)"
+	depends on SPI && GPIOLIB
+	select CRC32
+	help
+	  Say Y here to support Synaptics touch and display driver (TDDI)
+	  chips that speak the TouchComm protocol over SPI and have no
+	  flash of their own ("zeroflash"), such as the TD4330. The driver
+	  loads the firmware and its configs at every reset.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called synaptics_tcm_spi.
+
 config TOUCHSCREEN_SX8654
 	tristate "Semtech SX8654 touchscreen"
 	depends on I2C
