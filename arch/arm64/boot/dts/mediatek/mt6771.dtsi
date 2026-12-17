@@ -1,493 +1,104 @@
 // SPDX-License-Identifier: (GPL-2.0-only OR MIT)
 /*
- * MediaTek MT6771 (Helio P60/P70) SoC
+ * MediaTek MT6771 (Helio P60/P70)
  *
- * Minimal bring-up description: CPUs, PSCI, GICv3, arch timer, watchdog
- * and UART0. The MT6771 is a close sibling of the MT8183 (same CPU
- * clusters and MPIDRs, same GIC and peripheral base addresses), so the
- * nodes below follow mt8183.dtsi. The topckgen, apmixedsys and
- * infracfg clock controllers and the pin controller are
- * register-compatible with MT8183; power domains are left out until
- * verified on hardware.
+ * MT6771 is MT8183 (Kompanio 500) in a phone package. The blocks used so
+ * far match MT8183's register for register, checked against the vendor
+ * kernel: clocks (topckgen, apmixedsys, infracfg, MCUCFG), the pin
+ * controller and its EINT mapping, the PMIC wrapper, the GPU and its
+ * power domains, and the display pipeline. So this file only describes
+ * where MT6771 differs.
  */
 
-#include <dt-bindings/clock/mt8183-clk.h>
-#include <dt-bindings/interrupt-controller/arm-gic.h>
-#include <dt-bindings/interrupt-controller/irq.h>
-#include <dt-bindings/phy/phy.h>
-#include <dt-bindings/power/mt8183-power.h>
+#include "mt8183.dtsi"
+
+/*
+ * Frequency/voltage points depend on the chip's speed grade (efuses) and
+ * differ from MT8183's: the boards provide their own.
+ */
+/delete-node/ &cluster0_opp;
+/delete-node/ &cluster1_opp;
 
 / {
-	compatible = "mediatek,mt6771";
-	/*
-	 * Peripheral SPIs are active-low; the GIC only takes active-high, so
-	 * they go through the sysirq polarity inverter (as on MT8183).
-	 */
-	interrupt-parent = <&sysirq>;
-	#address-cells = <2>;
-	#size-cells = <2>;
-
 	cpus {
-		#address-cells = <1>;
-		#size-cells = <0>;
-
-		cpu-map {
-			cluster0 {
-				core0 {
-					cpu = <&cpu0>;
-				};
-				core1 {
-					cpu = <&cpu1>;
-				};
-				core2 {
-					cpu = <&cpu2>;
-				};
-				core3 {
-					cpu = <&cpu3>;
-				};
-			};
-
-			cluster1 {
-				core0 {
-					cpu = <&cpu4>;
-				};
-				core1 {
-					cpu = <&cpu5>;
-				};
-				core2 {
-					cpu = <&cpu6>;
-				};
-				core3 {
-					cpu = <&cpu7>;
-				};
-			};
-		};
-
-		cpu0: cpu@0 {
-			device_type = "cpu";
-			compatible = "arm,cortex-a53";
-			reg = <0x000>;
-			enable-method = "psci";
-			clocks = <&mcucfg CLK_MCU_MP0_SEL>,
-				 <&topckgen CLK_TOP_ARMPLL_DIV_PLL1>;
-			clock-names = "cpu", "intermediate";
-		};
-
-		cpu1: cpu@1 {
-			device_type = "cpu";
-			compatible = "arm,cortex-a53";
-			reg = <0x001>;
-			enable-method = "psci";
-			clocks = <&mcucfg CLK_MCU_MP0_SEL>,
-				 <&topckgen CLK_TOP_ARMPLL_DIV_PLL1>;
-			clock-names = "cpu", "intermediate";
-		};
-
-		cpu2: cpu@2 {
-			device_type = "cpu";
-			compatible = "arm,cortex-a53";
-			reg = <0x002>;
-			enable-method = "psci";
-			clocks = <&mcucfg CLK_MCU_MP0_SEL>,
-				 <&topckgen CLK_TOP_ARMPLL_DIV_PLL1>;
-			clock-names = "cpu", "intermediate";
-		};
-
-		cpu3: cpu@3 {
-			device_type = "cpu";
-			compatible = "arm,cortex-a53";
-			reg = <0x003>;
-			enable-method = "psci";
-			clocks = <&mcucfg CLK_MCU_MP0_SEL>,
-				 <&topckgen CLK_TOP_ARMPLL_DIV_PLL1>;
-			clock-names = "cpu", "intermediate";
-		};
-
-		cpu4: cpu@100 {
-			device_type = "cpu";
-			compatible = "arm,cortex-a73";
-			reg = <0x100>;
-			enable-method = "psci";
-			clocks = <&mcucfg CLK_MCU_MP2_SEL>,
-				 <&topckgen CLK_TOP_ARMPLL_DIV_PLL1>;
-			clock-names = "cpu", "intermediate";
-		};
-
-		cpu5: cpu@101 {
-			device_type = "cpu";
-			compatible = "arm,cortex-a73";
-			reg = <0x101>;
-			enable-method = "psci";
-			clocks = <&mcucfg CLK_MCU_MP2_SEL>,
-				 <&topckgen CLK_TOP_ARMPLL_DIV_PLL1>;
-			clock-names = "cpu", "intermediate";
-		};
-
-		cpu6: cpu@102 {
-			device_type = "cpu";
-			compatible = "arm,cortex-a73";
-			reg = <0x102>;
-			enable-method = "psci";
-			clocks = <&mcucfg CLK_MCU_MP2_SEL>,
-				 <&topckgen CLK_TOP_ARMPLL_DIV_PLL1>;
-			clock-names = "cpu", "intermediate";
-		};
-
-		cpu7: cpu@103 {
-			device_type = "cpu";
-			compatible = "arm,cortex-a73";
-			reg = <0x103>;
-			enable-method = "psci";
-			clocks = <&mcucfg CLK_MCU_MP2_SEL>,
-				 <&topckgen CLK_TOP_ARMPLL_DIV_PLL1>;
-			clock-names = "cpu", "intermediate";
-		};
+		/* PSCI CPU suspend does not work with the vendor firmware */
+		/delete-node/ idle-states;
 	};
+};
 
-	psci {
-		compatible = "arm,psci-1.0";
-		method = "smc";
-	};
+&cpu0 {
+	/delete-property/ cpu-idle-states;
+	/delete-property/ operating-points-v2;
+};
 
-	clk26m: oscillator-26m {
-		compatible = "fixed-clock";
-		#clock-cells = <0>;
-		clock-frequency = <26000000>;
-		clock-output-names = "clk26m";
-	};
+&cpu1 {
+	/delete-property/ cpu-idle-states;
+	/delete-property/ operating-points-v2;
+};
 
-	timer {
-		compatible = "arm,armv8-timer";
-		interrupt-parent = <&gic>;
-		interrupts = <GIC_PPI 13 IRQ_TYPE_LEVEL_LOW>,
-			     <GIC_PPI 14 IRQ_TYPE_LEVEL_LOW>,
-			     <GIC_PPI 11 IRQ_TYPE_LEVEL_LOW>,
-			     <GIC_PPI 10 IRQ_TYPE_LEVEL_LOW>;
-		/* Vendor firmware does not reliably program CNTFRQ_EL0 */
-		clock-frequency = <13000000>;
-	};
+&cpu2 {
+	/delete-property/ cpu-idle-states;
+	/delete-property/ operating-points-v2;
+};
 
-	/*
-	 * GPU points: the stock table for this chip's GPU speed grade
-	 * (efuse 0x11f10050: grade 2 + turbo, "segment 4"), which matches
-	 * MT8183's. 850 and 900 MHz are left out until there is thermal
-	 * management.
-	 */
-	gpu_opp_table: opp-table-gpu {
-		compatible = "operating-points-v2";
-		opp-shared;
+&cpu3 {
+	/delete-property/ cpu-idle-states;
+	/delete-property/ operating-points-v2;
+};
 
-		opp-300000000 {
-			opp-hz = /bits/ 64 <300000000>;
-			opp-microvolt = <625000>;
-		};
+&cpu4 {
+	/delete-property/ cpu-idle-states;
+	/delete-property/ operating-points-v2;
+};
 
-		opp-320000000 {
-			opp-hz = /bits/ 64 <320000000>;
-			opp-microvolt = <631250>;
-		};
+&cpu5 {
+	/delete-property/ cpu-idle-states;
+	/delete-property/ operating-points-v2;
+};
 
-		opp-340000000 {
-			opp-hz = /bits/ 64 <340000000>;
-			opp-microvolt = <637500>;
-		};
+&cpu6 {
+	/delete-property/ cpu-idle-states;
+	/delete-property/ operating-points-v2;
+};
 
-		opp-380000000 {
-			opp-hz = /bits/ 64 <380000000>;
-			opp-microvolt = <650000>;
-		};
+&cpu7 {
+	/delete-property/ cpu-idle-states;
+	/delete-property/ operating-points-v2;
+};
 
-		opp-420000000 {
-			opp-hz = /bits/ 64 <420000000>;
-			opp-microvolt = <662500>;
-		};
+/* The CCI runs at the rate the bootloader set; there is no CCI DVFS yet */
+&cci {
+	status = "disabled";
+};
 
-		opp-460000000 {
-			opp-hz = /bits/ 64 <460000000>;
-			opp-microvolt = <675000>;
-		};
+&sysirq {
+	compatible = "mediatek,mt6771-sysirq", "mediatek,mt6577-sysirq";
+};
 
-		opp-500000000 {
-			opp-hz = /bits/ 64 <500000000>;
-			opp-microvolt = <687500>;
-		};
+/*
+ * The SPI controllers have the extended DMA address register of MT6765,
+ * which MT6771 phones with more than 4 GiB of RAM need.
+ */
+&spi0 {
+	compatible = "mediatek,mt6765-spi";
+};
 
-		opp-540000000 {
-			opp-hz = /bits/ 64 <540000000>;
-			opp-microvolt = <700000>;
-		};
+&spi1 {
+	compatible = "mediatek,mt6765-spi";
+};
 
-		opp-580000000 {
-			opp-hz = /bits/ 64 <580000000>;
-			opp-microvolt = <712500>;
-		};
+&spi2 {
+	compatible = "mediatek,mt6765-spi";
+};
 
-		opp-620000000 {
-			opp-hz = /bits/ 64 <620000000>;
-			opp-microvolt = <725000>;
-		};
+&spi3 {
+	compatible = "mediatek,mt6765-spi";
+};
 
-		opp-653000000 {
-			opp-hz = /bits/ 64 <653000000>;
-			opp-microvolt = <743750>;
-		};
+&spi4 {
+	compatible = "mediatek,mt6765-spi";
+};
 
-		opp-698000000 {
-			opp-hz = /bits/ 64 <698000000>;
-			opp-microvolt = <768750>;
-		};
-
-		opp-743000000 {
-			opp-hz = /bits/ 64 <743000000>;
-			opp-microvolt = <793750>;
-		};
-
-		opp-800000000 {
-			opp-hz = /bits/ 64 <800000000>;
-			opp-microvolt = <825000>;
-		};
-	};
-
-	soc {
-		#address-cells = <2>;
-		#size-cells = <2>;
-		compatible = "simple-bus";
-		ranges;
-
-		gic: interrupt-controller@c000000 {
-			compatible = "arm,gic-v3";
-			#interrupt-cells = <3>;
-			interrupt-parent = <&gic>;
-			interrupt-controller;
-			reg = <0 0x0c000000 0 0x40000>,	/* GICD */
-			      <0 0x0c100000 0 0x200000>;	/* GICR */
-			interrupts = <GIC_PPI 9 IRQ_TYPE_LEVEL_HIGH>;
-		};
-
-		/* CPU cluster clock muxes, same layout as MT8183 */
-		mcucfg: syscon@c530000 {
-			compatible = "mediatek,mt8183-mcucfg", "syscon";
-			reg = <0 0x0c530000 0 0x1000>;
-			#clock-cells = <1>;
-		};
-
-		sysirq: interrupt-controller@c530a80 {
-			compatible = "mediatek,mt6771-sysirq",
-				     "mediatek,mt6577-sysirq";
-			interrupt-controller;
-			#interrupt-cells = <3>;
-			interrupt-parent = <&gic>;
-			reg = <0 0x0c530a80 0 0x50>;
-		};
-
-		/* Gate layout matches MT8183 (infra2 bit 1 = USB, bit 11 = UNIPRO_SCK) */
-		/*
-		 * Clock controllers: the MT6771 topckgen/apmixedsys registers
-		 * match MT8183's (same mux and PLL layout), so the MT8183
-		 * drivers report correct rates. They only register clocks at
-		 * probe; nothing is reprogrammed.
-		 */
-		topckgen: syscon@10000000 {
-			compatible = "mediatek,mt8183-topckgen", "syscon";
-			reg = <0 0x10000000 0 0x1000>;
-			#clock-cells = <1>;
-		};
-
-		infracfg: syscon@10001000 {
-			compatible = "mediatek,mt8183-infracfg", "syscon";
-			reg = <0 0x10001000 0 0x1000>;
-			#clock-cells = <1>;
-			#reset-cells = <1>;
-		};
-
-		/* Register-compatible with MT8183, including the EINT mapping */
-		pio: pinctrl@10005000 {
-			compatible = "mediatek,mt8183-pinctrl";
-			reg = <0 0x10005000 0 0x1000>,
-			      <0 0x11f20000 0 0x1000>,
-			      <0 0x11e80000 0 0x1000>,
-			      <0 0x11e70000 0 0x1000>,
-			      <0 0x11e90000 0 0x1000>,
-			      <0 0x11d30000 0 0x1000>,
-			      <0 0x11d20000 0 0x1000>,
-			      <0 0x11c50000 0 0x1000>,
-			      <0 0x11f30000 0 0x1000>,
-			      <0 0x1000b000 0 0x1000>;
-			reg-names = "iocfg0", "iocfg1", "iocfg2",
-				    "iocfg3", "iocfg4", "iocfg5",
-				    "iocfg6", "iocfg7", "iocfg8",
-				    "eint";
-			gpio-controller;
-			#gpio-cells = <2>;
-			gpio-ranges = <&pio 0 0 192>;
-			interrupt-controller;
-			interrupts = <GIC_SPI 177 IRQ_TYPE_LEVEL_HIGH>;
-			#interrupt-cells = <2>;
-		};
-
-		watchdog: watchdog@10007000 {
-			compatible = "mediatek,mt8183-wdt";
-			reg = <0 0x10007000 0 0x100>;
-			#reset-cells = <1>;
-		};
-
-		apmixedsys: syscon@1000c000 {
-			compatible = "mediatek,mt8183-apmixedsys", "syscon";
-			reg = <0 0x1000c000 0 0x1000>;
-			#clock-cells = <1>;
-		};
-
-		/*
-		 * Power domains. The GPU domains' registers and bus protection
-		 * match MT8183's; only domains listed here are touched.
-		 */
-		scpsys: syscon@10006000 {
-			compatible = "mediatek,mt8183-scpsys", "syscon", "simple-mfd";
-			reg = <0 0x10006000 0 0x1000>;
-
-			spm: power-controller {
-				compatible = "mediatek,mt8183-power-controller";
-				#address-cells = <1>;
-				#size-cells = <0>;
-				#power-domain-cells = <1>;
-
-				mfg_async: power-domain@MT8183_POWER_DOMAIN_MFG_ASYNC {
-					reg = <MT8183_POWER_DOMAIN_MFG_ASYNC>;
-					#address-cells = <1>;
-					#size-cells = <0>;
-					#power-domain-cells = <1>;
-
-					mfg: power-domain@MT8183_POWER_DOMAIN_MFG {
-						reg = <MT8183_POWER_DOMAIN_MFG>;
-						#address-cells = <1>;
-						#size-cells = <0>;
-						#power-domain-cells = <1>;
-
-						power-domain@MT8183_POWER_DOMAIN_MFG_CORE0 {
-							reg = <MT8183_POWER_DOMAIN_MFG_CORE0>;
-							#power-domain-cells = <0>;
-						};
-
-						power-domain@MT8183_POWER_DOMAIN_MFG_CORE1 {
-							reg = <MT8183_POWER_DOMAIN_MFG_CORE1>;
-							#power-domain-cells = <0>;
-						};
-
-						power-domain@MT8183_POWER_DOMAIN_MFG_2D {
-							reg = <MT8183_POWER_DOMAIN_MFG_2D>;
-							mediatek,infracfg = <&infracfg>;
-							#power-domain-cells = <0>;
-						};
-					};
-				};
-			};
-		};
-
-		/* Register layout identical to MT8183's */
-		pwrap: pwrap@1000d000 {
-			compatible = "mediatek,mt8183-pwrap";
-			reg = <0 0x1000d000 0 0x1000>;
-			reg-names = "pwrap";
-			interrupts = <GIC_SPI 185 IRQ_TYPE_LEVEL_HIGH>;
-			clocks = <&topckgen CLK_TOP_MUX_PMICSPI>,
-				 <&infracfg CLK_INFRA_PMIC_AP>;
-			clock-names = "spi", "wrap";
-		};
-
-		uart0: serial@11002000 {
-			compatible = "mediatek,mt8183-uart",
-				     "mediatek,mt6577-uart";
-			reg = <0 0x11002000 0 0x1000>;
-			interrupts = <GIC_SPI 91 IRQ_TYPE_LEVEL_LOW>;
-			/* Bootloader leaves the UART clocks running */
-			clocks = <&clk26m>, <&clk26m>;
-			clock-names = "baud", "bus";
-			status = "disabled";
-		};
-
-		/*
-		 * The stock kernel drives these as mt6765-spi: same IP as
-		 * MT8183 plus the DMA address extension needed above 4 GiB.
-		 */
-		spi3: spi@11013000 {
-			compatible = "mediatek,mt6765-spi";
-			#address-cells = <1>;
-			#size-cells = <0>;
-			reg = <0 0x11013000 0 0x1000>;
-			interrupts = <GIC_SPI 130 IRQ_TYPE_LEVEL_LOW>;
-			clocks = <&topckgen CLK_TOP_SYSPLL_D5_D2>,
-				 <&topckgen CLK_TOP_MUX_SPI>,
-				 <&infracfg CLK_INFRA_SPI3>;
-			clock-names = "parent-clk", "sel-clk", "spi-clk";
-			status = "disabled";
-		};
-
-		ssusb: usb@11201000 {
-			compatible = "mediatek,mt8183-mtu3", "mediatek,mtu3";
-			reg = <0 0x11201000 0 0x2e00>,
-			      <0 0x11203e00 0 0x0100>;
-			reg-names = "mac", "ippc";
-			interrupts = <GIC_SPI 72 IRQ_TYPE_LEVEL_LOW>;
-			phys = <&u2port0 PHY_TYPE_USB2>;
-			clocks = <&infracfg CLK_INFRA_UNIPRO_SCK>,
-				 <&infracfg CLK_INFRA_USB>;
-			clock-names = "sys_ck", "ref_ck";
-			/* USB 2.0 only on this SoC: keep the SuperSpeed port off */
-			mediatek,u3p-dis-msk = <1>;
-			maximum-speed = "high-speed";
-			status = "disabled";
-		};
-
-		mmc0: mmc@11230000 {
-			compatible = "mediatek,mt8183-mmc";
-			reg = <0 0x11230000 0 0x1000>,
-			      <0 0x11f50000 0 0x1000>;
-			interrupts = <GIC_SPI 77 IRQ_TYPE_LEVEL_LOW>;
-			clocks = <&topckgen CLK_TOP_MUX_MSDC50_0>,
-				 <&infracfg CLK_INFRA_MSDC0>,
-				 <&infracfg CLK_INFRA_MSDC0_SCK>;
-			clock-names = "source", "hclk", "source_cg";
-			status = "disabled";
-		};
-
-		u3phy: t-phy@11f40000 {
-			compatible = "mediatek,mt8183-tphy",
-				     "mediatek,generic-tphy-v2";
-			#address-cells = <1>;
-			#size-cells = <1>;
-			ranges = <0 0 0x11f40000 0x1000>;
-			status = "disabled";
-
-			u2port0: usb-phy@0 {
-				reg = <0x0 0x700>;
-				clocks = <&clk26m>;
-				clock-names = "ref";
-				#phy-cells = <1>;
-			};
-		};
-
-		mfgcfg: syscon@13000000 {
-			compatible = "mediatek,mt8183-mfgcfg", "syscon";
-			reg = <0 0x13000000 0 0x1000>;
-			#clock-cells = <1>;
-			power-domains = <&spm MT8183_POWER_DOMAIN_MFG_ASYNC>;
-		};
-
-		/* Mali-G72 MP3, same integration as MT8183 */
-		gpu: gpu@13040000 {
-			compatible = "mediatek,mt8183b-mali", "arm,mali-bifrost";
-			reg = <0 0x13040000 0 0x4000>;
-			interrupts = <GIC_SPI 280 IRQ_TYPE_LEVEL_LOW>,
-				     <GIC_SPI 279 IRQ_TYPE_LEVEL_LOW>,
-				     <GIC_SPI 278 IRQ_TYPE_LEVEL_LOW>;
-			interrupt-names = "job", "mmu", "gpu";
-			clocks = <&mfgcfg CLK_MFG_BG3D>;
-			power-domains = <&spm MT8183_POWER_DOMAIN_MFG_CORE0>,
-					<&spm MT8183_POWER_DOMAIN_MFG_CORE1>,
-					<&spm MT8183_POWER_DOMAIN_MFG_2D>;
-			power-domain-names = "core0", "core1", "core2";
-			operating-points-v2 = <&gpu_opp_table>;
-			status = "disabled";
-		};
-	};
+&spi5 {
+	compatible = "mediatek,mt6765-spi";
 };

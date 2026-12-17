@@ -100,23 +100,21 @@
 	 * (entry 9 on this board) and may refuse to boot if it does not
 	 * apply. Provide inert targets for every label the overlay
 	 * references. These nodes have no compatible, so nothing binds.
-	 * &pio and &spi3 are real nodes (mt6771.dtsi): the overlay only adds
-	 * unused pin-state subnodes to pio, and Oppo's touchscreen@0 to spi3.
+	 * Labels of real nodes (pio, the i2c and spi controllers, auxadc, scp)
+	 * are not stubbed: the overlay adds Oppo's child nodes and pin states
+	 * there, which nothing binds to.
 	 */
 	oppo-dtbo-stubs {
 		/* Reference every stub so dtc emits a phandle for each */
-		oppo,overlay-targets = <&accdet &apuart0 &audgpio &auxadc &charger &consys &dsi_te>,
-				   <&fpc_interrupt &goodix_fp &gpio &gpio_usage_mapping &gyro &i2c0>,
-				   <&i2c1 &i2c10 &i2c11 &i2c2 &i2c3 &i2c4 &i2c5 &i2c6 &i2c7 &i2c8>,
-				   <&i2c9 &irtx_pwm &kd_camera_hw1 &keypad &main_pmic>,
-				   <&md1_sim1_hot_plug_eint &md1_sim2_hot_plug_eint &md_auxadc>,
-				   <&mediatek_phy_tuning &mrdump_ext_rst &msdc1_ins &mse &mt6370_pmu>,
-				   <&mt6370_typec &mt_pmic_vcama1_ldo_reg &mt_pmic_vcama2_ldo_reg>,
-				   <&mt_pmic_vcamd_ldo_reg &mt_pmic_vcamio_ldo_reg>,
-				   <&mt_pmic_vldo28_ldo_reg &mt_pmic_vsim1_ldo_reg>,
-				   <&mt_pmic_vsim2_ldo_reg &mtkfb &odm &oplus_fp_common &otg_iddig>,
-				   <&pio &pmic_clock_buffer_ctrl &scp &smart_pa &spi0 &spi3>,
-				   <&subpmic_pmu_eint &touch>;
+		oppo,overlay-targets = <&accdet &apuart0 &audgpio &charger &consys &dsi_te &fpc_interrupt>,
+				   <&goodix_fp &gpio &gpio_usage_mapping &gyro &irtx_pwm &kd_camera_hw1>,
+				   <&keypad &main_pmic &md1_sim1_hot_plug_eint &md1_sim2_hot_plug_eint>,
+				   <&md_auxadc &mediatek_phy_tuning &mrdump_ext_rst &msdc1_ins &mse>,
+				   <&mt6370_pmu &mt6370_typec &mt_pmic_vcama1_ldo_reg &mt_pmic_vcama2_ldo_reg>,
+				   <&mt_pmic_vcamd_ldo_reg &mt_pmic_vcamio_ldo_reg &mt_pmic_vldo28_ldo_reg>,
+				   <&mt_pmic_vsim1_ldo_reg &mt_pmic_vsim2_ldo_reg &mtkfb &odm &oplus_fp_common>,
+				   <&otg_iddig &pio &pmic_clock_buffer_ctrl &smart_pa &spi3 &subpmic_pmu_eint>,
+				   <&touch>;
 
 		accdet: accdet {
 		};
@@ -127,8 +125,6 @@
 		audgpio: audgpio {
 		};
 
-		auxadc: auxadc {
-		};
 
 		charger: charger {
 		};
@@ -154,41 +150,17 @@
 		gyro: gyro {
 		};
 
-		i2c0: i2c0 {
-		};
 
-		i2c1: i2c1 {
-		};
 
-		i2c10: i2c10 {
-		};
 
-		i2c11: i2c11 {
-		};
 
-		i2c2: i2c2 {
-		};
 
-		i2c3: i2c3 {
-		};
 
-		i2c4: i2c4 {
-		};
 
-		i2c5: i2c5 {
-		};
 
-		i2c6: i2c6 {
-		};
 
-		i2c7: i2c7 {
-		};
 
-		i2c8: i2c8 {
-		};
 
-		i2c9: i2c9 {
-		};
 
 		irtx_pwm: irtx-pwm {
 		};
@@ -265,14 +237,10 @@
 		pmic_clock_buffer_ctrl: pmic-clock-buffer-ctrl {
 		};
 
-		scp: scp {
-		};
 
 		smart_pa: smart-pa {
 		};
 
-		spi0: spi0 {
-		};
 
 		subpmic_pmu_eint: subpmic-pmu-eint {
 		};
@@ -287,6 +255,10 @@
  * extcon or charger driver is needed for gadget mode.
  */
 &ssusb {
+	/* USB 2.0 only: keep the SuperSpeed port off */
+	phys = <&u2port0 PHY_TYPE_USB2>;
+	mediatek,u3p-dis-msk = <1>;
+	maximum-speed = "high-speed";
 	dr_mode = "peripheral";
 	status = "okay";
 };
@@ -574,4 +546,12 @@
 &gpu {
 	mali-supply = <&mt6358_vgpu_reg>;
 	status = "okay";
+};
+
+/*
+ * The SCP stays off for now, and lk wants /reserved-memory empty, so
+ * there is no SCP memory region.
+ */
+&scp {
+	/delete-property/ memory-region;
 };
