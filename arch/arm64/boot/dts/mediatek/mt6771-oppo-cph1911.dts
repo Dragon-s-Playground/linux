@@ -525,9 +525,7 @@
  * CPU frequency/voltage points: the stock kernel's table for this chip's
  * speed grade (V5_T, read from the efuses lk passes in atag,devinfo),
  * without its runtime voltage trimming. vproc12 is shared with the CPU
- * interconnect, so the little cluster never goes below 0.825 V. The top
- * points (big 1.92-2.1 GHz, little 1.78-1.99 GHz) are left out until
- * there is a thermal driver.
+ * interconnect, so the little cluster never goes below 0.825 V.
  */
 / {
 	cluster0_opp: opp-table-cluster0 {
@@ -562,6 +560,26 @@
 		opp-1716000000 {
 			opp-hz = /bits/ 64 <1716000000>;
 			opp-microvolt = <893750>;
+		};
+
+		opp-1781000000 {
+			opp-hz = /bits/ 64 <1781000000>;
+			opp-microvolt = <925000>;
+		};
+
+		opp-1846000000 {
+			opp-hz = /bits/ 64 <1846000000>;
+			opp-microvolt = <950000>;
+		};
+
+		opp-1924000000 {
+			opp-hz = /bits/ 64 <1924000000>;
+			opp-microvolt = <975000>;
+		};
+
+		opp-1989000000 {
+			opp-hz = /bits/ 64 <1989000000>;
+			opp-microvolt = <1000000>;
 		};
 	};
 
@@ -602,6 +620,16 @@
 		opp-1846000000 {
 			opp-hz = /bits/ 64 <1846000000>;
 			opp-microvolt = <975000>;
+		};
+
+		opp-1924000000 {
+			opp-hz = /bits/ 64 <1924000000>;
+			opp-microvolt = <1000000>;
+		};
+
+		opp-2106000000 {
+			opp-hz = /bits/ 64 <2106000000>;
+			opp-microvolt = <1050000>;
 		};
 	};
 };
@@ -707,6 +735,19 @@
 
 &mfg {
 	domain-supply = <&mt6358_vgpu_reg>;
+};
+
+/* Segment 4 adds two points above the inherited MT8183 GPU table. */
+&gpu_opp_table {
+	opp-850000000 {
+		opp-hz = /bits/ 64 <850000000>;
+		opp-microvolt = <862500>;
+	};
+
+	opp-900000000 {
+		opp-hz = /bits/ 64 <900000000>;
+		opp-microvolt = <900000>;
+	};
 };
 
 &gpu {
