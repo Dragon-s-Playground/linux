@@ -212,6 +212,7 @@ enum bq256xx_id {
  * @dev: device structure
  * @edev: extcon device registered to report vbus state changes
  * @charger: power supply registered for the charger
+ * @battery: power supply registered for the battery
  * @lock: mutex lock structure
  *
  * @usb2_phy: usb_phy identifier
@@ -232,6 +233,7 @@ struct bq256xx_device {
 	struct device *dev;
 	struct extcon_dev *edev;
 	struct power_supply *charger;
+	struct power_supply *battery;
 	struct mutex lock;
 	struct regmap *regmap;
 
@@ -921,6 +923,28 @@ static int bq256xx_set_charger_property(struct power_supply *psy,
 }
 
 
+static int bq256xx_get_battery_property(struct power_supply *psy,
+				enum power_supply_property psp,
+				union power_supply_propval *val)
+{
+	struct bq256xx_device *bq = power_supply_get_drvdata(psy);
+
+	switch (psp) {
+	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT_MAX:
+		val->intval = bq->init_data.ichg_max;
+		break;
+
+	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE_MAX:
+		val->intval = bq->init_data.vbatreg_max;
+		break;
+
+	default:
+		return -EINVAL;
+	}
+
+	return 0;
+}
+
 static int bq256xx_get_charger_property(struct power_supply *psy,
 				enum power_supply_property psp,
 				union power_supply_propval *val)
@@ -1238,6 +1262,11 @@ static enum power_supply_property bq256xx_power_supply_props[] = {
 	POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE_MAX,
 };
 
+static enum power_supply_property bq256xx_battery_props[] = {
+	POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT_MAX,
+	POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE_MAX,
+};
+
 static int bq256xx_property_is_writeable(struct power_supply *psy,
 					 enum power_supply_property prop)
 {
@@ -1269,6 +1298,15 @@ static const struct power_supply_desc bq256xx_power_supply_desc = {
 	.get_property = bq256xx_get_charger_property,
 	.set_property = bq256xx_set_charger_property,
 	.property_is_writeable = bq256xx_property_is_writeable,
+};
+
+static struct power_supply_desc bq256xx_battery_desc = {
+	.name			= "bq256xx-battery",
+	.type			= POWER_SUPPLY_TYPE_BATTERY,
+	.get_property		= bq256xx_get_battery_property,
+	.properties		= bq256xx_battery_props,
+	.num_properties		= ARRAY_SIZE(bq256xx_battery_props),
+	.property_is_writeable	= bq256xx_property_is_writeable,
 };
 
 
@@ -1557,6 +1595,13 @@ static int bq256xx_power_supply_init(struct bq256xx_device *bq,
 	if (device_property_read_bool(dev, "ti,external-fuel-gauge"))
 		return 0;
 
+	bq->battery = devm_power_supply_register(bq->dev,
+						      &bq256xx_battery_desc,
+						      psy_cfg);
+	if (IS_ERR(bq->battery)) {
+		dev_err(dev, "power supply register battery failed\n");
+		return PTR_ERR(bq->battery);
+	}
 	return 0;
 }
 
