@@ -658,11 +658,59 @@
 	domain-supply = <&mt6358_vsram_gpu_reg>;
 };
 
+/* Sensor zero is the maximum across both thermal controllers. */
+&threshold {
+	temperature = <60000>;
+	hysteresis = <3000>;
+};
+
+&target {
+	temperature = <68000>;
+	hysteresis = <3000>;
+};
+
+&cpu_crit {
+	temperature = <90000>;
+};
+
+&cpu_thermal {
+	polling-delay = <250>;
+
+	trips {
+		soc_hot: trip-hot {
+			temperature = <78000>;
+			hysteresis = <4000>;
+			type = "passive";
+		};
+	};
+
+	cooling-maps {
+		map2 {
+			trip = <&threshold>;
+			cooling-device = <&f11_charger 1 1>;
+		};
+
+		map3 {
+			trip = <&target>;
+			cooling-device = <&gpu THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
+		};
+
+		map4 {
+			trip = <&soc_hot>;
+			cooling-device = <&f11_charger 2 2>,
+					 <&cpu0 4 THERMAL_NO_LIMIT>,
+					 <&cpu4 4 THERMAL_NO_LIMIT>,
+					 <&gpu 8 THERMAL_NO_LIMIT>;
+		};
+	};
+};
+
 &mfg {
 	domain-supply = <&mt6358_vgpu_reg>;
 };
 
 &gpu {
+	#cooling-cells = <2>;
 	mali-supply = <&mt6358_vgpu_reg>;
 	status = "okay";
 };
@@ -767,6 +815,7 @@
 		interrupts-extended = <&pio 91 IRQ_TYPE_EDGE_FALLING>;
 		pinctrl-names = "default";
 		pinctrl-0 = <&charger_irq_pins>;
+		#cooling-cells = <2>;
 		ti,repeat-input-detection;
 		ti,external-fuel-gauge = <&fuel_gauge>;
 		ti,charge-temperature-limits-celsius = <0 10 40 45>;
