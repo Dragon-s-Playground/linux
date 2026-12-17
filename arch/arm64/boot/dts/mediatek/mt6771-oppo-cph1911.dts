@@ -1,0 +1,577 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
+/*
+ * OPPO F11 (CPH1911, project 18561, codename OP4883)
+ *
+ * First-boot bring-up: memory, bootloader carve-outs, pstore (ramoops),
+ * watchdog and the bootloader-initialised framebuffer.
+ */
+
+/dts-v1/;
+#include "mt6771.dtsi"
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+
+/ {
+	model = "OPPO F11 (CPH1911)";
+	compatible = "oppo,cph1911", "mediatek,mt6771";
+	chassis-type = "handset";
+
+	aliases {
+		mmc0 = &mmc0;
+		serial0 = &uart0;
+	};
+
+	chosen: chosen {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		/* lk appends its own arguments (androidboot.*, ramoops.*) */
+		bootargs = "console=tty0 earlycon=uart8250,mmio32,0x11002000 loglevel=8 ignore_loglevel printk.time=1 clk_ignore_unused pd_ignore_unused panic=5 printk.devkmsg=on spidev.bufsiz=131072 fbcon=font:TER16x32";
+
+		/*
+		 * lk leaves OVL0 layer 1 (topmost) scanning out this buffer.
+		 * The panel (JDI TD4330) runs in DSI command mode, so writes
+		 * only reach the glass once a frame transfer is triggered.
+		 */
+		framebuffer0: framebuffer@770a4000 {
+			compatible = "simple-framebuffer";
+			reg = <0 0x770a4000 0 (1080 * 2340 * 4)>;
+			width = <1080>;
+			height = <2340>;
+			stride = <(1080 * 4)>;
+			format = "a8r8g8b8";
+		};
+	};
+
+	/*
+	 * lk (mt_boot.c:1090) ASSERTs unless a "mediatek,scp" node exists:
+	 * platform_fdt_scp() rewrites its status. No mainline driver binds it.
+	 */
+	scp@10500000 {
+		compatible = "mediatek,scp";
+		reg = <0 0x10500000 0 0x80000>;
+		status = "disabled";
+	};
+
+	emmc_vcc: regulator-emmc-vcc {
+		compatible = "regulator-fixed";
+		regulator-name = "vemc";
+		regulator-min-microvolt = <3000000>;
+		regulator-max-microvolt = <3000000>;
+		regulator-always-on;
+		regulator-boot-on;
+	};
+
+	memory@40000000 {
+		device_type = "memory";
+		/* 6 GiB; lk rewrites this with the detected size */
+		reg = <0 0x40000000 0x1 0x80000000>;
+	};
+
+	/*
+	 * lk injects every carve-out (ram_console, pstore, tee, framebuffer,
+	 * ...) into /reserved-memory as "mblock-*" nodes at boot, and hangs in
+	 * reserved_memory_conflict_check() if the DTB already reserves any of
+	 * them. Keep this node empty and let lk fill it in.
+	 */
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+	};
+
+	/*
+	 * lk reserves this range as mblock-10-pstore. Same layout as the stock
+	 * kernel so Android can read our log from /sys/fs/pstore.
+	 */
+	ramoops@54410000 {
+		compatible = "ramoops";
+		reg = <0 0x54410000 0 0xe0000>;
+		record-size = <0x1000>;
+		console-size = <0x40000>;
+		ftrace-size = <0x1000>;
+		pmsg-size = <0x10000>;
+		ecc-size = <0>;
+	};
+
+	/*
+	 * lk unconditionally applies a DTBO overlay from the dtbo partition
+	 * (entry 9 on this board) and may refuse to boot if it does not
+	 * apply. Provide inert targets for every label the overlay
+	 * references. These nodes have no compatible, so nothing binds.
+	 * &pio and &spi3 are real nodes (mt6771.dtsi): the overlay only adds
+	 * unused pin-state subnodes to pio, and Oppo's touchscreen@0 to spi3.
+	 */
+	oppo-dtbo-stubs {
+		/* Reference every stub so dtc emits a phandle for each */
+		oppo,overlay-targets = <&accdet &apuart0 &audgpio &auxadc &charger &consys &dsi_te>,
+				   <&fpc_interrupt &goodix_fp &gpio &gpio_usage_mapping &gyro &i2c0>,
+				   <&i2c1 &i2c10 &i2c11 &i2c2 &i2c3 &i2c4 &i2c5 &i2c6 &i2c7 &i2c8>,
+				   <&i2c9 &irtx_pwm &kd_camera_hw1 &keypad &main_pmic>,
+				   <&md1_sim1_hot_plug_eint &md1_sim2_hot_plug_eint &md_auxadc>,
+				   <&mediatek_phy_tuning &mrdump_ext_rst &msdc1_ins &mse &mt6370_pmu>,
+				   <&mt6370_typec &mt_pmic_vcama1_ldo_reg &mt_pmic_vcama2_ldo_reg>,
+				   <&mt_pmic_vcamd_ldo_reg &mt_pmic_vcamio_ldo_reg>,
+				   <&mt_pmic_vldo28_ldo_reg &mt_pmic_vsim1_ldo_reg>,
+				   <&mt_pmic_vsim2_ldo_reg &mtkfb &odm &oplus_fp_common &otg_iddig>,
+				   <&pio &pmic_clock_buffer_ctrl &scp &smart_pa &spi0 &spi3>,
+				   <&subpmic_pmu_eint &touch>;
+
+		accdet: accdet {
+		};
+
+		apuart0: apuart0 {
+		};
+
+		audgpio: audgpio {
+		};
+
+		auxadc: auxadc {
+		};
+
+		charger: charger {
+		};
+
+		consys: consys {
+		};
+
+		dsi_te: dsi-te {
+		};
+
+		fpc_interrupt: fpc-interrupt {
+		};
+
+		goodix_fp: goodix-fp {
+		};
+
+		gpio: gpio {
+		};
+
+		gpio_usage_mapping: gpio-usage-mapping {
+		};
+
+		gyro: gyro {
+		};
+
+		i2c0: i2c0 {
+		};
+
+		i2c1: i2c1 {
+		};
+
+		i2c10: i2c10 {
+		};
+
+		i2c11: i2c11 {
+		};
+
+		i2c2: i2c2 {
+		};
+
+		i2c3: i2c3 {
+		};
+
+		i2c4: i2c4 {
+		};
+
+		i2c5: i2c5 {
+		};
+
+		i2c6: i2c6 {
+		};
+
+		i2c7: i2c7 {
+		};
+
+		i2c8: i2c8 {
+		};
+
+		i2c9: i2c9 {
+		};
+
+		irtx_pwm: irtx-pwm {
+		};
+
+		kd_camera_hw1: kd-camera-hw1 {
+		};
+
+		keypad: keypad {
+		};
+
+		main_pmic: main-pmic {
+		};
+
+		md1_sim1_hot_plug_eint: md1-sim1-hot-plug-eint {
+		};
+
+		md1_sim2_hot_plug_eint: md1-sim2-hot-plug-eint {
+		};
+
+		md_auxadc: md-auxadc {
+		};
+
+		mediatek_phy_tuning: mediatek-phy-tuning {
+		};
+
+		mrdump_ext_rst: mrdump-ext-rst {
+		};
+
+		msdc1_ins: msdc1-ins {
+		};
+
+		mse: mse {
+		};
+
+		mt6370_pmu: mt6370-pmu {
+		};
+
+		mt6370_typec: mt6370-typec {
+		};
+
+		mt_pmic_vcama1_ldo_reg: mt-pmic-vcama1-ldo-reg {
+		};
+
+		mt_pmic_vcama2_ldo_reg: mt-pmic-vcama2-ldo-reg {
+		};
+
+		mt_pmic_vcamd_ldo_reg: mt-pmic-vcamd-ldo-reg {
+		};
+
+		mt_pmic_vcamio_ldo_reg: mt-pmic-vcamio-ldo-reg {
+		};
+
+		mt_pmic_vldo28_ldo_reg: mt-pmic-vldo28-ldo-reg {
+		};
+
+		mt_pmic_vsim1_ldo_reg: mt-pmic-vsim1-ldo-reg {
+		};
+
+		mt_pmic_vsim2_ldo_reg: mt-pmic-vsim2-ldo-reg {
+		};
+
+		mtkfb: mtkfb {
+		};
+
+		odm: odm {
+		};
+
+		oplus_fp_common: oplus-fp-common {
+		};
+
+		otg_iddig: otg-iddig {
+		};
+
+		pmic_clock_buffer_ctrl: pmic-clock-buffer-ctrl {
+		};
+
+		scp: scp {
+		};
+
+		smart_pa: smart-pa {
+		};
+
+		spi0: spi0 {
+		};
+
+		subpmic_pmu_eint: subpmic-pmu-eint {
+		};
+
+		touch: touch {
+		};
+	};
+};
+
+/*
+ * Micro-USB port as a USB 2.0 device. VBUS comes from the PC, so no
+ * extcon or charger driver is needed for gadget mode.
+ */
+&ssusb {
+	dr_mode = "peripheral";
+	status = "okay";
+};
+
+&u3phy {
+	status = "okay";
+};
+
+/*
+ * eMMC. The bootloader leaves the pins configured and the supplies
+ * (VEMC 3.0 V, VIO18 1.8 V) on; there is no pinctrl or PMIC driver yet,
+ * so the pin states are empty and vmmc is a fixed always-on stand-in
+ * that only tells the MMC core the card voltage. High speed (52 MHz)
+ * only until HS200 tuning is verified.
+ */
+&mmc0 {
+	pinctrl-names = "default", "state_uhs";
+	pinctrl-0;
+	pinctrl-1;
+	vmmc-supply = <&emmc_vcc>;
+	bus-width = <8>;
+	max-frequency = <52000000>;
+	cap-mmc-highspeed;
+	non-removable;
+	no-sd;
+	no-sdio;
+	status = "okay";
+};
+
+/*
+ * Synaptics TD4330 touch: TouchComm over SPI, firmware loaded by the host
+ * (zeroflash). The firmware file is Oppo's FW_TD4330_NF_DSJM.img from the
+ * odm image, matching the DSJM panel this board ships with.
+ */
+&spi3 {
+	mediatek,pad-select = <0>;
+	status = "okay";
+
+	touchscreen@0 {
+		compatible = "syna,td4330";
+		reg = <0>;
+		spi-max-frequency = <9600000>;
+		spi-cpol;
+		spi-cpha;
+		interrupts-extended = <&pio 1 IRQ_TYPE_LEVEL_LOW>;
+		reset-gpios = <&pio 42 GPIO_ACTIVE_LOW>;
+		firmware-name = "synaptics/td4330-oppo-cph1911-dsjm.img";
+	};
+};
+
+/*
+ * MT6358 PMIC. Only the CPU rails are described so far; the other rails
+ * stay as the bootloader set them. Limits come from the stock cpufreq
+ * tables: vproc 0.6-1.12 V, vsram 0.85-1.12 V. vproc12 also feeds the
+ * CPU interconnect, which runs at a fixed 598 MHz and needs 0.8 V.
+ */
+&pwrap {
+	pmic: pmic {
+		compatible = "mediatek,mt6358";
+		interrupt-controller;
+		#interrupt-cells = <2>;
+		interrupts-extended = <&pio 182 IRQ_TYPE_LEVEL_HIGH>;
+
+		regulators {
+			compatible = "mediatek,mt6358-regulator";
+
+			mt6358_vproc11_reg: buck_vproc11 {
+				regulator-name = "vproc11";
+				regulator-min-microvolt = <600000>;
+				regulator-max-microvolt = <1120000>;
+				regulator-ramp-delay = <6250>;
+				regulator-enable-ramp-delay = <200>;
+				regulator-always-on;
+			};
+
+			mt6358_vproc12_reg: buck_vproc12 {
+				regulator-name = "vproc12";
+				regulator-min-microvolt = <825000>;
+				regulator-max-microvolt = <1120000>;
+				regulator-ramp-delay = <6250>;
+				regulator-enable-ramp-delay = <200>;
+				regulator-always-on;
+			};
+
+			mt6358_vsram_proc11_reg: ldo_vsram_proc11 {
+				regulator-name = "vsram_proc11";
+				regulator-min-microvolt = <850000>;
+				regulator-max-microvolt = <1120000>;
+				regulator-ramp-delay = <6250>;
+				regulator-enable-ramp-delay = <240>;
+				regulator-always-on;
+			};
+
+			/*
+			 * GPU rails, kept within 100 mV of each other by the
+			 * MediaTek regulator coupler (stock: vsram = vgpu +
+			 * 100 mV, at least 0.85 V).
+			 */
+			mt6358_vgpu_reg: buck_vgpu {
+				regulator-name = "vgpu";
+				regulator-min-microvolt = <625000>;
+				regulator-max-microvolt = <900000>;
+				regulator-ramp-delay = <6250>;
+				regulator-enable-ramp-delay = <200>;
+				regulator-coupled-with = <&mt6358_vsram_gpu_reg>;
+				regulator-coupled-max-spread = <100000>;
+			};
+
+			mt6358_vsram_gpu_reg: ldo_vsram_gpu {
+				regulator-name = "vsram_gpu";
+				regulator-min-microvolt = <850000>;
+				regulator-max-microvolt = <1000000>;
+				regulator-ramp-delay = <6250>;
+				regulator-enable-ramp-delay = <240>;
+				regulator-coupled-with = <&mt6358_vgpu_reg>;
+				regulator-coupled-max-spread = <100000>;
+			};
+
+			mt6358_vsram_proc12_reg: ldo_vsram_proc12 {
+				regulator-name = "vsram_proc12";
+				regulator-min-microvolt = <850000>;
+				regulator-max-microvolt = <1120000>;
+				regulator-ramp-delay = <6250>;
+				regulator-enable-ramp-delay = <240>;
+				regulator-always-on;
+			};
+		};
+
+		keys {
+			compatible = "mediatek,mt6358-keys";
+
+			power {
+				linux,keycodes = <KEY_POWER>;
+				wakeup-source;
+			};
+
+			home {
+				linux,keycodes = <KEY_HOME>;
+			};
+		};
+	};
+};
+
+/*
+ * CPU frequency/voltage points: the stock kernel's table for this chip's
+ * speed grade (V5_T, read from the efuses lk passes in atag,devinfo),
+ * without its runtime voltage trimming. vproc12 is shared with the CPU
+ * interconnect, so the little cluster never goes below 0.825 V. The top
+ * points (big 1.92-2.1 GHz, little 1.78-1.99 GHz) are left out until
+ * there is a thermal driver.
+ */
+/ {
+	cluster0_opp: opp-table-cluster0 {
+		compatible = "operating-points-v2";
+		opp-shared;
+
+		opp-793000000 {
+			opp-hz = /bits/ 64 <793000000>;
+			opp-microvolt = <825000>;
+		};
+
+		opp-1014000000 {
+			opp-hz = /bits/ 64 <1014000000>;
+			opp-microvolt = <825000>;
+		};
+
+		opp-1248000000 {
+			opp-hz = /bits/ 64 <1248000000>;
+			opp-microvolt = <825000>;
+		};
+
+		opp-1417000000 {
+			opp-hz = /bits/ 64 <1417000000>;
+			opp-microvolt = <825000>;
+		};
+
+		opp-1586000000 {
+			opp-hz = /bits/ 64 <1586000000>;
+			opp-microvolt = <843750>;
+		};
+
+		opp-1716000000 {
+			opp-hz = /bits/ 64 <1716000000>;
+			opp-microvolt = <893750>;
+		};
+	};
+
+	cluster1_opp: opp-table-cluster1 {
+		compatible = "operating-points-v2";
+		opp-shared;
+
+		opp-793000000 {
+			opp-hz = /bits/ 64 <793000000>;
+			opp-microvolt = <675000>;
+		};
+
+		opp-1014000000 {
+			opp-hz = /bits/ 64 <1014000000>;
+			opp-microvolt = <725000>;
+		};
+
+		opp-1248000000 {
+			opp-hz = /bits/ 64 <1248000000>;
+			opp-microvolt = <775000>;
+		};
+
+		opp-1417000000 {
+			opp-hz = /bits/ 64 <1417000000>;
+			opp-microvolt = <825000>;
+		};
+
+		opp-1586000000 {
+			opp-hz = /bits/ 64 <1586000000>;
+			opp-microvolt = <875000>;
+		};
+
+		opp-1716000000 {
+			opp-hz = /bits/ 64 <1716000000>;
+			opp-microvolt = <925000>;
+		};
+
+		opp-1846000000 {
+			opp-hz = /bits/ 64 <1846000000>;
+			opp-microvolt = <975000>;
+		};
+	};
+};
+
+&cpu0 {
+	operating-points-v2 = <&cluster0_opp>;
+	proc-supply = <&mt6358_vproc12_reg>;
+	sram-supply = <&mt6358_vsram_proc12_reg>;
+};
+
+&cpu1 {
+	operating-points-v2 = <&cluster0_opp>;
+	proc-supply = <&mt6358_vproc12_reg>;
+	sram-supply = <&mt6358_vsram_proc12_reg>;
+};
+
+&cpu2 {
+	operating-points-v2 = <&cluster0_opp>;
+	proc-supply = <&mt6358_vproc12_reg>;
+	sram-supply = <&mt6358_vsram_proc12_reg>;
+};
+
+&cpu3 {
+	operating-points-v2 = <&cluster0_opp>;
+	proc-supply = <&mt6358_vproc12_reg>;
+	sram-supply = <&mt6358_vsram_proc12_reg>;
+};
+
+&cpu4 {
+	operating-points-v2 = <&cluster1_opp>;
+	proc-supply = <&mt6358_vproc11_reg>;
+	sram-supply = <&mt6358_vsram_proc11_reg>;
+};
+
+&cpu5 {
+	operating-points-v2 = <&cluster1_opp>;
+	proc-supply = <&mt6358_vproc11_reg>;
+	sram-supply = <&mt6358_vsram_proc11_reg>;
+};
+
+&cpu6 {
+	operating-points-v2 = <&cluster1_opp>;
+	proc-supply = <&mt6358_vproc11_reg>;
+	sram-supply = <&mt6358_vsram_proc11_reg>;
+};
+
+&cpu7 {
+	operating-points-v2 = <&cluster1_opp>;
+	proc-supply = <&mt6358_vproc11_reg>;
+	sram-supply = <&mt6358_vsram_proc11_reg>;
+};
+
+&mfg_async {
+	domain-supply = <&mt6358_vsram_gpu_reg>;
+};
+
+&mfg {
+	domain-supply = <&mt6358_vgpu_reg>;
+};
+
+&gpu {
+	mali-supply = <&mt6358_vgpu_reg>;
+	status = "okay";
+};
