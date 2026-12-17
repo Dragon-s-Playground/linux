@@ -15,6 +15,9 @@ description:
   controls a mux in the apmixedsys register space via AHB bus accesses, so a
   phandle to the APMIXEDSYS is also needed.
 
+  On MT6771 sensor 0 reports the hottest of the six sensors. Indices 1
+  through 6 report TS1, TS2, TS3, TS4, TS5 and TSABB respectively.
+
 allOf:
   - $ref: thermal-sensor.yaml#
 
@@ -24,6 +27,7 @@ properties:
       - enum:
           - mediatek,mt2701-thermal
           - mediatek,mt2712-thermal
+          - mediatek,mt6771-thermal
           - mediatek,mt7622-thermal
           - mediatek,mt7986-thermal
           - mediatek,mt8173-thermal
