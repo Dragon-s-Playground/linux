@@ -12,6 +12,7 @@
 #include <linux/module.h>
 #include <linux/power_supply.h>
 #include <linux/regmap.h>
+#include <linux/thermal.h>
 #include <linux/types.h>
 #include <linux/usb/phy.h>
 #include <linux/device.h>
@@ -236,7 +237,8 @@ enum bq256xx_id {
  * @detected: detection already run for this cable insertion
  * @detection_failed: keep the conservative input limit until unplug
  * @limits: stop and derating thresholds in tenths of a degree Celsius
- * @zone: last applied charge mode
+ * @zone: last applied battery temperature mode
+ * @cooling_state: additional charge limit requested by thermal zones
  * @watchdog_timer: watchdog timer value in milliseconds
  */
 struct bq256xx_device {
@@ -266,6 +268,7 @@ struct bq256xx_device {
 	bool detection_failed;
 	int limits[4];
 	int zone;
+	unsigned long cooling_state;
 	int watchdog_timer;
 };
 
@@ -950,6 +953,7 @@ static int bq25601d_apply_limits(struct bq256xx_device *bq, int *zone)
 	union power_supply_propval temp;
 	struct power_supply *gauge;
 	unsigned int status;
+	unsigned long cooling = READ_ONCE(bq->cooling_state);
 	int ret, limit, ua, uv;
 
 	ret = regmap_read(bq->regmap, BQ256XX_CHARGER_STATUS_0, &status);
@@ -969,7 +973,7 @@ static int bq25601d_apply_limits(struct bq256xx_device *bq, int *zone)
 	limit = bq25601d_input_limit(bq->detection_failed ? 0 : status,
 				      bq->init_data.iindpm);
 	ret = bq256xx_set_input_curr_lim(bq, limit);
-	if (ret || !status)
+	if (ret || !status || cooling == 2)
 		return ret;
 
 	/* Missing or unreadable gauge: leave charging off and retry. */
@@ -989,10 +993,11 @@ static int bq25601d_apply_limits(struct bq256xx_device *bq, int *zone)
 
 	ua = bq->init_data.ichg_max;
 	uv = bq->init_data.vbatreg_max;
-	if (*zone == BQ_REDUCED) {
+	/* SoC cooling may tighten the charge limit, never relax it. */
+	if (*zone == BQ_REDUCED || cooling)
 		ua /= 2;
+	if (*zone == BQ_REDUCED)
 		uv = min(uv, 4100000);
-	}
 
 	ret = bq256xx_set_ichg_curr(bq, ua);
 	if (ret)
@@ -1031,6 +1036,41 @@ static void bq25601d_monitor(struct work_struct *work)
 
 	schedule_delayed_work(&bq->monitor, msecs_to_jiffies(5000));
 }
+
+static int bq25601d_get_max_state(struct thermal_cooling_device *cdev,
+				  unsigned long *state)
+{
+	*state = 2;
+	return 0;
+}
+
+static int bq25601d_get_cur_state(struct thermal_cooling_device *cdev,
+				  unsigned long *state)
+{
+	struct bq256xx_device *bq = cdev->devdata;
+
+	*state = READ_ONCE(bq->cooling_state);
+	return 0;
+}
+
+static int bq25601d_set_cur_state(struct thermal_cooling_device *cdev,
+				  unsigned long state)
+{
+	struct bq256xx_device *bq = cdev->devdata;
+
+	if (state > 2)
+		return -EINVAL;
+
+	WRITE_ONCE(bq->cooling_state, state);
+	mod_delayed_work(system_percpu_wq, &bq->monitor, 0);
+	return 0;
+}
+
+static const struct thermal_cooling_device_ops bq25601d_cooling_ops = {
+	.get_max_state = bq25601d_get_max_state,
+	.get_cur_state = bq25601d_get_cur_state,
+	.set_cur_state = bq25601d_set_cur_state,
+};
 
 static void bq256xx_charger_reset(void *data)
 {
@@ -2060,6 +2100,16 @@ static int bq256xx_probe(struct i2c_client *client)
 		ret = devm_delayed_work_autocancel(dev, &bq->monitor, bq25601d_monitor);
 		if (ret)
 			return ret;
+	}
+
+	if (IS_REACHABLE(CONFIG_THERMAL_OF) && bq->managed &&
+	    device_property_present(dev, "#cooling-cells")) {
+		struct thermal_cooling_device *cdev;
+
+		cdev = devm_thermal_of_cooling_device_register(dev, 0, "bq25601d",
+							      bq, &bq25601d_cooling_ops);
+		if (IS_ERR(cdev))
+			dev_warn(dev, "Cannot register charger cooling: %pe\n", cdev);
 	}
 
 	if (client->irq) {
