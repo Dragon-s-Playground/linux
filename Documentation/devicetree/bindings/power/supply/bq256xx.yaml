@@ -70,6 +70,12 @@ properties:
     $ref: /schemas/types.yaml#/definitions/phandle
     description: Fuel gauge monitoring the cell connected to the charger.
 
+  ti,repeat-input-detection:
+    type: boolean
+    description: |
+      USB data pins are shared with a controller that releases its pull-up
+      during detection. Repeat detection before signalling a data connection.
+
   ti,charge-temperature-limits-celsius:
     description: |
       Battery charging temperature limits for the BQ25601D. The external
@@ -91,6 +97,7 @@ required:
   - monitored-battery
 
 dependencies:
+  ti,repeat-input-detection: ["ti,charge-temperature-limits-celsius"]
   ti,charge-temperature-limits-celsius: ["ti,external-fuel-gauge"]
 
 allOf:
