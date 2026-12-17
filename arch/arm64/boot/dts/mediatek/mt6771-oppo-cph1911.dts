@@ -20,7 +20,7 @@
 
 	/*
 	 * 3985 mAh design (gauge). Stock charges at 2.1 A to 4.385 V with
-	 * software thermal derating; nothing derates here, so stay below.
+	 * software thermal derating. Use lower limits even at normal temperature.
 	 */
 	battery: battery {
 		compatible = "simple-battery";
@@ -769,9 +769,10 @@
 		interrupts-extended = <&pio 91 IRQ_TYPE_EDGE_FALLING>;
 		pinctrl-names = "default";
 		pinctrl-0 = <&charger_irq_pins>;
-		ti,external-fuel-gauge;
+		ti,external-fuel-gauge = <&fuel_gauge>;
+		ti,charge-temperature-limits-celsius = <0 10 40 45>;
 		monitored-battery = <&battery>;
-		input-current-limit-microamp = <2000000>;
+		input-current-limit-microamp = <1500000>;
 	};
 };
 
@@ -782,7 +783,7 @@
 	clock-frequency = <400000>;
 	status = "okay";
 
-	fuel-gauge@55 {
+	fuel_gauge: fuel-gauge@55 {
 		/* OPPO calls it bq27541, but it reports device type 0x0421 */
 		compatible = "ti,bq27411";
 		reg = <0x55>;
