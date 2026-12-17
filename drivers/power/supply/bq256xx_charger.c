@@ -2,6 +2,7 @@
 // BQ256XX Battery Charger Driver
 // Copyright (C) 2020 Texas Instruments Incorporated - http://www.ti.com/
 
+#include <linux/devm-helpers.h>
 #include <linux/err.h>
 #include <linux/i2c.h>
 #include <linux/init.h>
@@ -226,6 +227,10 @@ enum bq256xx_id {
  * @init_data: initialization data
  * @chip_info: device variant information
  * @state: device status and faults
+ * @monitor: delayed charge policy work
+ * @managed: enforce input and battery temperature limits
+ * @limits: stop and derating thresholds in tenths of a degree Celsius
+ * @zone: last applied charge mode
  * @watchdog_timer: watchdog timer value in milliseconds
  */
 struct bq256xx_device {
@@ -248,6 +253,10 @@ struct bq256xx_device {
 	struct bq256xx_init_data init_data;
 	const struct bq256xx_chip_info *chip_info;
 	struct bq256xx_state state;
+	struct delayed_work monitor;
+	bool managed;
+	int limits[4];
+	int zone;
 	int watchdog_timer;
 };
 
@@ -846,12 +855,134 @@ static int bq256xx_set_input_curr_lim(struct bq256xx_device *bq, int iindpm)
 					BQ256XX_IINDPM_MASK, iindpm_reg_code);
 }
 
+/* REG08 VBUS_STAT. A non-standard adapter can also be a data host. */
+static int bq25601d_input_limit(unsigned int status, int ceiling)
+{
+	switch (status & BQ256XX_VBUS_STAT_MASK) {
+	case BQ256XX_VBUS_STAT_USB_CDP:
+	case BQ256XX_VBUS_STAT_USB_DCP:
+		return min(ceiling, 1500000);
+	default:
+		return min(ceiling, 500000);
+	}
+}
+
+enum bq25601d_zone {
+	BQ_STOP,
+	BQ_REDUCED,
+	BQ_NORMAL,
+};
+
+/* Gauge reports tenths of a degree. Require 2 C of recovery on each step. */
+static enum bq25601d_zone bq25601d_zone(const int *t, int temp,
+				       enum bq25601d_zone prev)
+{
+	int margin = prev == BQ_STOP ? 20 : 0;
+
+	if (temp <= t[0] + margin || temp >= t[3] - margin)
+		return BQ_STOP;
+
+	margin = prev != BQ_NORMAL ? 20 : 0;
+	if (temp <= t[1] + margin || temp >= t[2] - margin)
+		return BQ_REDUCED;
+
+	return BQ_NORMAL;
+}
+
+static int bq25601d_stop(struct bq256xx_device *bq)
+{
+	return bq256xx_set_charge_type(bq, POWER_SUPPLY_CHARGE_TYPE_NONE);
+}
+
+static int bq25601d_apply_limits(struct bq256xx_device *bq, int *zone)
+{
+	union power_supply_propval temp;
+	struct power_supply *gauge;
+	unsigned int status;
+	int ret, limit, ua, uv;
+
+	ret = regmap_read(bq->regmap, BQ256XX_CHARGER_STATUS_0, &status);
+	if (ret)
+		return ret;
+
+	if (!(status & BQ256XX_PG_STAT_MASK) ||
+	    (status & BQ256XX_VBUS_STAT_MASK) == BQ256XX_VBUS_STAT_NO_INPUT ||
+	    (status & BQ256XX_VBUS_STAT_MASK) == BQ256XX_VBUS_STAT_USB_OTG)
+		status = 0;
+	limit = bq25601d_input_limit(status, bq->init_data.iindpm);
+	ret = bq256xx_set_input_curr_lim(bq, limit);
+	if (ret || !status)
+		return ret;
+
+	/* Missing or unreadable gauge: leave charging off and retry. */
+	gauge = power_supply_get_by_reference(dev_fwnode(bq->dev),
+					      "ti,external-fuel-gauge");
+	if (IS_ERR_OR_NULL(gauge))
+		return gauge ? PTR_ERR(gauge) : -ENODEV;
+
+	ret = power_supply_get_property(gauge, POWER_SUPPLY_PROP_TEMP, &temp);
+	power_supply_put(gauge);
+	if (ret)
+		return ret;
+
+	*zone = bq25601d_zone(bq->limits, temp.intval, bq->zone);
+	if (*zone == BQ_STOP)
+		return 0;
+
+	ua = bq->init_data.ichg_max;
+	uv = bq->init_data.vbatreg_max;
+	if (*zone == BQ_REDUCED) {
+		ua /= 2;
+		uv = min(uv, 4100000);
+	}
+
+	ret = bq256xx_set_ichg_curr(bq, ua);
+	if (ret)
+		return ret;
+
+	ret = bq25601d_set_chrg_volt(bq, uv);
+	if (ret)
+		return ret;
+
+	return bq256xx_set_charge_type(bq, POWER_SUPPLY_CHARGE_TYPE_FAST);
+}
+
+static void bq25601d_monitor(struct work_struct *work)
+{
+	struct bq256xx_device *bq = container_of(to_delayed_work(work),
+						 struct bq256xx_device, monitor);
+	int zone = BQ_STOP;
+	int ret;
+
+	ret = bq25601d_apply_limits(bq, &zone);
+	if (ret || zone == BQ_STOP) {
+		zone = BQ_STOP;
+		if (bq25601d_stop(bq))
+			dev_err_ratelimited(bq->dev, "Cannot disable charging\n");
+		if (ret)
+			dev_err_ratelimited(bq->dev, "Charge monitor failed: %d\n", ret);
+	}
+
+	if (zone != bq->zone) {
+		bq->zone = zone;
+		dev_info(bq->dev, "Charge mode: %s\n",
+			 zone == BQ_STOP ? "off" :
+			 zone == BQ_REDUCED ? "reduced" : "normal");
+		power_supply_changed(bq->charger);
+	}
+
+	schedule_delayed_work(&bq->monitor, msecs_to_jiffies(5000));
+}
+
 static void bq256xx_charger_reset(void *data)
 {
 	struct bq256xx_device *bq = data;
 
-	regmap_update_bits(bq->regmap, BQ256XX_PART_INFORMATION,
-					BQ256XX_REG_RST, BQ256XX_REG_RST);
+	if (bq->managed)
+		bq25601d_stop(bq);
+	else
+		regmap_update_bits(bq->regmap, BQ256XX_PART_INFORMATION,
+				   BQ256XX_REG_RST, BQ256XX_REG_RST);
 
 	if (!IS_ERR_OR_NULL(bq->usb2_phy))
 		usb_unregister_notifier(bq->usb2_phy, &bq->usb_nb);
@@ -868,6 +999,9 @@ static int bq256xx_set_charger_property(struct power_supply *psy,
 {
 	struct bq256xx_device *bq = power_supply_get_drvdata(psy);
 	int ret = -EINVAL;
+
+	if (bq->managed)
+		return -EPERM;
 
 	switch (prop) {
 	case POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT:
@@ -988,7 +1122,7 @@ static int bq256xx_get_charger_property(struct power_supply *psy,
 		} else if (state.bat_fault) {
 			val->intval = POWER_SUPPLY_HEALTH_OVERVOLTAGE;
 		} else {
-			switch (state.chrg_stat) {
+			switch (state.chrg_fault) {
 			case BQ256XX_CHRG_FAULT_INPUT:
 				val->intval =
 					POWER_SUPPLY_HEALTH_UNSPEC_FAILURE;
@@ -1003,6 +1137,9 @@ static int bq256xx_get_charger_property(struct power_supply *psy,
 			default:
 				break;
 			}
+
+			if (state.chrg_fault)
+				break;
 
 			switch (state.ntc_fault) {
 			case BQ256XX_NTC_FAULT_WARM:
@@ -1220,6 +1357,9 @@ static irqreturn_t bq256xx_irq_handler_thread(int irq, void *private)
 	enum bq256xx_state_change changed;
 	int ret;
 
+	if (bq->managed)
+		mod_delayed_work(system_percpu_wq, &bq->monitor, 0);
+
 	ret = bq256xx_get_state(bq, &state);
 	if (ret < 0)
 		goto irq_out;
@@ -1270,6 +1410,11 @@ static enum power_supply_property bq256xx_battery_props[] = {
 static int bq256xx_property_is_writeable(struct power_supply *psy,
 					 enum power_supply_property prop)
 {
+	struct bq256xx_device *bq = power_supply_get_drvdata(psy);
+
+	if (bq->managed)
+		return false;
+
 	switch (prop) {
 	case POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT:
 	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE:
@@ -1592,7 +1737,7 @@ static int bq256xx_power_supply_init(struct bq256xx_device *bq,
 	}
 
 	/* A separate fuel gauge already represents this battery. */
-	if (device_property_read_bool(dev, "ti,external-fuel-gauge"))
+	if (device_property_present(dev, "ti,external-fuel-gauge"))
 		return 0;
 
 	bq->battery = devm_power_supply_register(bq->dev,
@@ -1629,6 +1774,17 @@ static int bq256xx_hw_init(struct bq256xx_device *bq)
 		return ret;
 
 	ret = power_supply_get_battery_info(bq->charger, &bat_info);
+	if (bq->managed) {
+		if (ret)
+			return ret;
+		if (bat_info->constant_charge_current_max_ua < 120000 ||
+		    bat_info->constant_charge_current_max_ua > BQ256XX_ICHG_MAX_uA ||
+		    bat_info->constant_charge_voltage_max_uv < BQ25601D_VBATREG_MIN_uV ||
+		    bat_info->constant_charge_voltage_max_uv > BQ25601D_VBATREG_MAX_uV) {
+			power_supply_put_battery_info(bq->charger, bat_info);
+			return -EINVAL;
+		}
+	}
 	if (ret == -ENOMEM)
 		return ret;
 
@@ -1664,7 +1820,8 @@ static int bq256xx_hw_init(struct bq256xx_device *bq)
 	if (ret)
 		return ret;
 
-	ret = bq->chip_info->bq256xx_set_iindpm(bq, bq->init_data.iindpm);
+	ret = bq->chip_info->bq256xx_set_iindpm(bq, bq->managed ?
+			min(bq->init_data.iindpm, 500000U) : bq->init_data.iindpm);
 	if (ret)
 		return ret;
 
@@ -1695,6 +1852,9 @@ static int bq256xx_hw_init(struct bq256xx_device *bq)
 	}
 
 	power_supply_put_battery_info(bq->charger, bat_info);
+
+	if (bq->managed)
+		return 0;
 
 	/* A bootloader may have left charging disabled */
 	return bq->chip_info->bq256xx_set_charge_type(bq,
@@ -1772,6 +1932,33 @@ static int bq256xx_probe(struct i2c_client *client)
 		return ret;
 	}
 
+	if (device_property_present(dev, "ti,charge-temperature-limits-celsius")) {
+		int i;
+
+		if (bq->chip_info->model_id != BQ25601D)
+			return -EINVAL;
+
+		/* Retry failed writes against the chip, never a cached value. */
+		regcache_cache_bypass(bq->regmap, true);
+		ret = bq25601d_stop(bq);
+		if (ret)
+			return ret;
+
+		ret = device_property_read_u32_array(dev, "ti,charge-temperature-limits-celsius",
+						     (u32 *)bq->limits, 4);
+		if (ret)
+			return ret;
+
+		for (i = 0; i < ARRAY_SIZE(bq->limits); i++) {
+			if (bq->limits[i] < -40 || bq->limits[i] > 80)
+				return -EINVAL;
+			bq->limits[i] *= 10;
+			if (i && bq->limits[i] <= bq->limits[i - 1] + 20)
+				return -EINVAL;
+		}
+		bq->managed = true;
+	}
+
 	INIT_WORK(&bq->usb_work, bq256xx_usb_work);
 	bq->usb_nb.notifier_call = bq256xx_usb_notifier;
 
@@ -1802,6 +1989,18 @@ static int bq256xx_probe(struct i2c_client *client)
 		return ret;
 	}
 
+	ret = bq256xx_hw_init(bq);
+	if (ret) {
+		dev_err(dev, "Cannot initialize the chip.\n");
+		return ret;
+	}
+
+	if (bq->managed) {
+		ret = devm_delayed_work_autocancel(dev, &bq->monitor, bq25601d_monitor);
+		if (ret)
+			return ret;
+	}
+
 	if (client->irq) {
 		ret = devm_request_threaded_irq(dev, client->irq, NULL,
 						bq256xx_irq_handler_thread,
@@ -1812,13 +2011,23 @@ static int bq256xx_probe(struct i2c_client *client)
 			return ret;
 	}
 
-	ret = bq256xx_hw_init(bq);
-	if (ret) {
-		dev_err(dev, "Cannot initialize the chip.\n");
-		return ret;
-	}
+	if (bq->managed)
+		schedule_delayed_work(&bq->monitor, 0);
 
 	return ret;
+}
+
+static void bq256xx_shutdown(struct i2c_client *client)
+{
+	struct bq256xx_device *bq = i2c_get_clientdata(client);
+
+	if (!bq->managed)
+		return;
+
+	if (client->irq)
+		disable_irq(client->irq);
+	cancel_delayed_work_sync(&bq->monitor);
+	bq25601d_stop(bq);
 }
 
 static const struct i2c_device_id bq256xx_i2c_ids[] = {
@@ -1864,6 +2073,7 @@ static struct i2c_driver bq256xx_driver = {
 		.acpi_match_table = bq256xx_acpi_match,
 	},
 	.probe = bq256xx_probe,
+	.shutdown = bq256xx_shutdown,
 	.id_table = bq256xx_i2c_ids,
 };
 module_i2c_driver(bq256xx_driver);
