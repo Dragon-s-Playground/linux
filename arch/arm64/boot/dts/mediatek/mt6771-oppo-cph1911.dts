@@ -106,6 +106,14 @@
 		#address-cells = <2>;
 		#size-cells = <2>;
 		ranges;
+
+		consys_mem: consys-reserve-memory {
+			compatible = "mediatek,consys-reserve-memory";
+			no-map;
+			size = <0 0x200000>;
+			alignment = <0 0x200000>;
+			alloc-ranges = <0 0x40000000 0 0x80000000>;
+		};
 	};
 
 	/*
@@ -154,9 +162,6 @@
 
 
 		charger: charger {
-		};
-
-		consys: consys {
 		};
 
 		dsi_te: dsi-te {
@@ -467,6 +472,27 @@
 				regulator-max-microvolt = <2800000>;
 				regulator-enable-ramp-delay = <2700>;
 			};
+
+			mt6358_vcn18_reg: ldo_vcn18 {
+				regulator-name = "vcn18";
+				regulator-min-microvolt = <1800000>;
+				regulator-max-microvolt = <1800000>;
+				regulator-enable-ramp-delay = <270>;
+			};
+
+			mt6358_vcn28_reg: ldo_vcn28 {
+				regulator-name = "vcn28";
+				regulator-min-microvolt = <2800000>;
+				regulator-max-microvolt = <2800000>;
+				regulator-enable-ramp-delay = <270>;
+			};
+
+			mt6358_vcn33_reg: ldo_vcn33 {
+				regulator-name = "vcn33";
+				regulator-min-microvolt = <3300000>;
+				regulator-max-microvolt = <3500000>;
+				regulator-enable-ramp-delay = <270>;
+			};
 		};
 
 		keys {
@@ -719,6 +745,55 @@
 
 &mipi_tx0 {
 	status = "okay";
+};
+
+/ {
+	soc {
+		btif: btif@1100c000 {
+			compatible = "mediatek,btif";
+			reg = <0 0x1100c000 0 0x1000>,
+			      <0 0x11000a80 0 0x80>,
+			      <0 0x11000b00 0 0x80>;
+			interrupts = <GIC_SPI 114 IRQ_TYPE_LEVEL_LOW>,
+				     <GIC_SPI 139 IRQ_TYPE_LEVEL_LOW>,
+				     <GIC_SPI 140 IRQ_TYPE_LEVEL_LOW>;
+			clocks = <&infracfg CLK_INFRA_BTIF>,
+				 <&infracfg CLK_INFRA_AP_DMA>;
+			clock-names = "btifc", "apdmac";
+		};
+
+		consys: consys@18070000 {
+			compatible = "mediatek,mt6771-consys";
+			reg = <0 0x18070000 0 0x1000>,
+			      <0 0x10007000 0 0x0100>,
+			      <0 0x10001000 0 0x1000>,
+			      <0 0x10006000 0 0x1000>;
+			interrupts = <GIC_SPI 289 IRQ_TYPE_LEVEL_LOW>,
+				     <GIC_SPI 291 IRQ_TYPE_LEVEL_LOW>;
+			power-domains = <&spm MT8183_POWER_DOMAIN_CONN>;
+			memory-region = <&consys_mem>;
+			mediatek,pmic = <&pmic>;
+			vcn18-supply = <&mt6358_vcn18_reg>;
+			vcn28-supply = <&mt6358_vcn28_reg>;
+			vcn33-supply = <&mt6358_vcn33_reg>;
+			wifi_ant_swap_gpio = <&pio 153 0>;
+		};
+
+		wifi: wifi@180f0000 {
+			compatible = "mediatek,wifi";
+			reg = <0 0x180f0000 0 0x1100>,
+			      <0 0x10212180 0 0x006c>,
+			      <0 0x10001000 0 0x1000>,
+			      <0 0x180e0000 0 0x0070>;
+			interrupts = <GIC_SPI 290 IRQ_TYPE_LEVEL_LOW>,
+				     <GIC_SPI 118 IRQ_TYPE_LEVEL_LOW>;
+			clocks = <&infracfg CLK_INFRA_CQ_DMA>;
+			clock-names = "wifi-dma";
+			hardware-values = <0x00000788>,
+					  <0x000a5800>,
+					  <0x000a5800>;
+		};
+	};
 };
 
 &pio {
