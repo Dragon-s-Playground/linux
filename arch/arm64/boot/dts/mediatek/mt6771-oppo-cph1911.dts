@@ -10,6 +10,7 @@
 #include "mt6771.dtsi"
 #include <dt-bindings/gpio/gpio.h>
 #include <dt-bindings/input/input.h>
+#include <dt-bindings/leds/common.h>
 
 / {
 	model = "OPPO F11 (CPH1911)";
@@ -48,6 +49,12 @@
 	 * lk (mt_boot.c:1090) ASSERTs unless a "mediatek,scp" node exists:
 	 * platform_fdt_scp() rewrites its status. No mainline driver binds it.
 	 */
+	backlight: backlight {
+		compatible = "led-backlight";
+		leds = <&backlight_led>;
+		default-brightness-level = <1024>;
+	};
+
 	gpio-keys {
 		compatible = "gpio-keys";
 		pinctrl-names = "default";
@@ -598,6 +605,7 @@
 	panel: panel@0 {
 		compatible = "oppo,cph1911-td4330-dsjm";
 		reg = <0>;
+		backlight = <&backlight>;
 
 		port {
 			panel_in: endpoint {
@@ -611,11 +619,66 @@
 	remote-endpoint = <&panel_in>;
 };
 
+&i2c3 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c3_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
+
+	led-controller@36 {
+		compatible = "ti,lm3697";
+		reg = <0x36>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+		enable-gpios = <&pio 175 GPIO_ACTIVE_HIGH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&backlight_en_pins>;
+		/* 32 V OVP, 500 kHz: the 16 V reset default cannot light the strings */
+		ti,boost-ctl = <0x04>;
+
+		/* The panel's two LED strings */
+		backlight_led: led@0 {
+			reg = <0>;
+			led-sources = <0 1>;
+			function = LED_FUNCTION_BACKLIGHT;
+			ti,brightness-resolution = <2047>;
+			ramp-up-us = <2048>;
+			ramp-down-us = <2048>;
+		};
+
+		/*
+		 * HVLED3 is not connected. Keep it on bank B, which is never
+		 * enabled, as the stock kernel does.
+		 */
+		led@1 {
+			reg = <1>;
+			led-sources = <2>;
+			label = "lm3697:unused";
+			ti,brightness-resolution = <2047>;
+		};
+	};
+};
+
 &mipi_tx0 {
 	status = "okay";
 };
 
 &pio {
+	backlight_en_pins: backlight-en-pins {
+		pins-en {
+			pinmux = <PINMUX_GPIO175__FUNC_GPIO175>;
+			output-high;
+		};
+	};
+
+	i2c3_pins: i2c3-pins {
+		pins-bus {
+			pinmux = <PINMUX_GPIO50__FUNC_SCL3>,
+				 <PINMUX_GPIO51__FUNC_SDA3>;
+			mediatek,pull-up-adv = <3>;
+		};
+	};
+
 	volume_keys_pins: volume-keys-pins {
 		/* A keypad pin: pulls are set through R1/R0 */
 		pins-vol-down {
