@@ -718,6 +718,18 @@ static const struct mtk_cpufreq_platform_data mt7988_platform_data = {
 	.ccifreq_supported = true,
 };
 
+/*
+ * MT6771: SRAM 0.85-1.12 V and at most 262.5 mV above vproc (stock rules).
+ * The CCI runs at a fixed rate; the board keeps its voltage up.
+ */
+static const struct mtk_cpufreq_platform_data mt6771_platform_data = {
+	.min_volt_shift = 100000,
+	.max_volt_shift = 250000,
+	.proc_max_volt = 1120000,
+	.sram_min_volt = 850000,
+	.sram_max_volt = 1120000,
+};
+
 static const struct mtk_cpufreq_platform_data mt8183_platform_data = {
 	.min_volt_shift = 100000,
 	.max_volt_shift = 200000,
@@ -756,6 +768,7 @@ static const struct of_device_id mtk_cpufreq_machines[] __initconst __maybe_unus
 	{ .compatible = "mediatek,mt817x", .data = &mt2701_platform_data },
 	{ .compatible = "mediatek,mt8173", .data = &mt2701_platform_data },
 	{ .compatible = "mediatek,mt8176", .data = &mt2701_platform_data },
+	{ .compatible = "mediatek,mt6771", .data = &mt6771_platform_data },
 	{ .compatible = "mediatek,mt8183", .data = &mt8183_platform_data },
 	{ .compatible = "mediatek,mt8186", .data = &mt8186_platform_data },
 	{ .compatible = "mediatek,mt8365", .data = &mt2701_platform_data },
