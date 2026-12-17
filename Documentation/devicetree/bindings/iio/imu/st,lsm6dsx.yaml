@@ -55,6 +55,9 @@ properties:
   reg:
     maxItems: 1
 
+  spi-cpha: true
+  spi-cpol: true
+
   interrupts:
     minItems: 1
     maxItems: 2
@@ -97,6 +100,10 @@ properties:
 
   mount-matrix:
     description: an optional 3x3 mounting rotation matrix
+
+dependencies:
+  spi-cpha: [ spi-cpol ]
+  spi-cpol: [ spi-cpha ]
 
 required:
   - compatible
