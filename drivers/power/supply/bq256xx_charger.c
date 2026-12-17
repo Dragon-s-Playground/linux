@@ -1682,7 +1682,9 @@ static int bq256xx_hw_init(struct bq256xx_device *bq)
 
 	power_supply_put_battery_info(bq->charger, bat_info);
 
-	return 0;
+	/* A bootloader may have left charging disabled */
+	return bq->chip_info->bq256xx_set_charge_type(bq,
+					POWER_SUPPLY_CHARGE_TYPE_FAST);
 }
 
 static int bq256xx_parse_dt(struct bq256xx_device *bq,
