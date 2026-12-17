@@ -10,6 +10,7 @@
 #include <linux/clk.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
+#include <linux/slab.h>
 
 #include "clk-gate.h"
 #include "clk-mtk.h"
@@ -107,6 +108,16 @@ static const struct mtk_pll_div_table mfgpll_div_table[] = {
 	{ /* sentinel */ }
 };
 
+/* MT6771 uses /4 through 900 MHz and /8 below 375 MHz. */
+static const struct mtk_pll_div_table mt6771_mfgpll_div_table[] = {
+	{ .div = 0, .freq = MT8183_PLL_FMAX },
+	{ .div = 1, .freq = 1900 * MHZ },
+	{ .div = 2, .freq = 900 * MHZ },
+	{ .div = 3, .freq = 375 * MHZ - 1 },
+	{ .div = 4, .freq = 187500000 - 1 },
+	{ /* sentinel */ }
+};
+
 static const struct mtk_pll_data plls[] = {
 	PLL_B(CLK_APMIXED_ARMPLL_LL, "armpll_ll", 0x0200, 0x020C, 0,
 	      HAVE_RST_BAR | PLL_AO, BIT(24), 22, 8, 0x0204, 24, 0x0, 0x0, 0,
@@ -145,6 +156,7 @@ static int clk_mt8183_apmixed_probe(struct platform_device *pdev)
 	struct clk_hw_onecell_data *clk_data;
 	struct device_node *node = pdev->dev.of_node;
 	struct device *dev = &pdev->dev;
+	const struct mtk_pll_data *pll_data = plls;
 	int ret;
 
 	base = devm_platform_ioremap_resource(pdev, 0);
@@ -155,7 +167,21 @@ static int clk_mt8183_apmixed_probe(struct platform_device *pdev)
 	if (!clk_data)
 		return -ENOMEM;
 
-	ret = mtk_clk_register_plls(dev, plls, ARRAY_SIZE(plls), clk_data);
+	if (of_device_is_compatible(node, "mediatek,mt6771-apmixedsys")) {
+		struct mtk_pll_data *data;
+		int i;
+
+		data = devm_kmemdup(dev, plls, sizeof(plls), GFP_KERNEL);
+		if (!data)
+			return -ENOMEM;
+
+		for (i = 0; i < ARRAY_SIZE(plls); i++)
+			if (data[i].id == CLK_APMIXED_MFGPLL)
+				data[i].div_table = mt6771_mfgpll_div_table;
+		pll_data = data;
+	}
+
+	ret = mtk_clk_register_plls(dev, pll_data, ARRAY_SIZE(plls), clk_data);
 	if (ret)
 		return ret;
 
@@ -173,12 +199,13 @@ static int clk_mt8183_apmixed_probe(struct platform_device *pdev)
 unregister_gates:
 	mtk_clk_unregister_gates(apmixed_clks, ARRAY_SIZE(apmixed_clks), clk_data);
 unregister_plls:
-	mtk_clk_unregister_plls(plls, ARRAY_SIZE(plls), clk_data);
+	mtk_clk_unregister_plls(pll_data, ARRAY_SIZE(plls), clk_data);
 
 	return ret;
 }
 
 static const struct of_device_id of_match_clk_mt8183_apmixed[] = {
+	{ .compatible = "mediatek,mt6771-apmixedsys" },
 	{ .compatible = "mediatek,mt8183-apmixedsys" },
 	{ /* sentinel */ }
 };
