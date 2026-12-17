@@ -555,3 +555,34 @@
 &scp {
 	/delete-property/ memory-region;
 };
+
+/*
+ * Display: JDI panel (DSJM module) on a Synaptics TD4330, 4 DSI lanes.
+ * The bootloader powers it up; the panel driver switches it from
+ * command to video mode. The backlight (LM3697) keeps the bootloader's
+ * level for now.
+ */
+&dsi0 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "okay";
+
+	panel: panel@0 {
+		compatible = "oppo,cph1911-td4330-dsjm";
+		reg = <0>;
+
+		port {
+			panel_in: endpoint {
+				remote-endpoint = <&dsi_out>;
+			};
+		};
+	};
+};
+
+&dsi_out {
+	remote-endpoint = <&panel_in>;
+};
+
+&mipi_tx0 {
+	status = "okay";
+};
