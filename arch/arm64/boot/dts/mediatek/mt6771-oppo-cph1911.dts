@@ -48,6 +48,19 @@
 	 * lk (mt_boot.c:1090) ASSERTs unless a "mediatek,scp" node exists:
 	 * platform_fdt_scp() rewrites its status. No mainline driver binds it.
 	 */
+	gpio-keys {
+		compatible = "gpio-keys";
+		pinctrl-names = "default";
+		pinctrl-0 = <&volume_keys_pins>;
+
+		key-volume-down {
+			label = "Volume Down";
+			gpios = <&pio 94 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_VOLUMEDOWN>;
+			debounce-interval = <15>;
+		};
+	};
+
 	scp@10500000 {
 		compatible = "mediatek,scp";
 		reg = <0 0x10500000 0 0x80000>;
@@ -409,8 +422,9 @@
 				wakeup-source;
 			};
 
+			/* The PMIC's home/reset key input is wired to volume up */
 			home {
-				linux,keycodes = <KEY_HOME>;
+				linux,keycodes = <KEY_VOLUMEUP>;
 			};
 		};
 	};
@@ -602,6 +616,15 @@
 };
 
 &pio {
+	volume_keys_pins: volume-keys-pins {
+		/* A keypad pin: pulls are set through R1/R0 */
+		pins-vol-down {
+			pinmux = <PINMUX_GPIO94__FUNC_GPIO94>;
+			input-enable;
+			bias-pull-up = <MTK_PUPD_SET_R1R0_01>;
+		};
+	};
+
 	mmc0_pins_default: mmc0-default-pins {
 		pins-cmd-dat {
 			pinmux = <PINMUX_GPIO123__FUNC_MSDC0_DAT0>,
