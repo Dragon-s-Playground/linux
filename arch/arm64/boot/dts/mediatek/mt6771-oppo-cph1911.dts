@@ -275,6 +275,8 @@
 	max-frequency = <200000000>;
 	cap-mmc-highspeed;
 	mmc-hs200-1_8v;
+	mmc-hs400-1_8v;
+	hs400-ds-delay = <0x12814>;
 	non-removable;
 	no-sd;
 	no-sdio;
@@ -381,7 +383,7 @@
 				regulator-always-on;
 			};
 
-			/* eMMC: core supply and 1.8 V I/O for HS200 */
+			/* eMMC: core supply and 1.8 V I/O for HS200/HS400 */
 			mt6358_vemc_reg: ldo_vemc {
 				regulator-name = "vemc";
 				regulator-min-microvolt = <3000000>;
