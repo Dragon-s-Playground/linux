@@ -727,7 +727,8 @@ static const struct mtk_cpufreq_platform_data mt6771_platform_data = {
 	.max_volt_shift = 250000,
 	.proc_max_volt = 1120000,
 	.sram_min_volt = 850000,
-	.sram_max_volt = 1120000,
+	/* Highest 6.25 mV MT6358 step within the 1.12 V limit. */
+	.sram_max_volt = 1118750,
 };
 
 static const struct mtk_cpufreq_platform_data mt8183_platform_data = {
