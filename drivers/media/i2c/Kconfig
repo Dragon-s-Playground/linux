@@ -837,10 +837,10 @@ config VIDEO_S5C73M3
 	  8 Mpixel camera.
 
 config VIDEO_F11_REAR
-	tristate "OPPO F11 IMX398 and GC2375H camera sensors"
+	tristate "OPPO F11 S5KGM1SP and GC5035 camera sensors"
 	select V4L2_CCI_I2C
 	help
-	  Support the Sony IMX398 and GalaxyCore GC2375H rear cameras
+	  Support the Samsung S5KGM1SP and GalaxyCore GC5035 rear cameras
 	  on OPPO project 18561. Both provide fixed raw preview modes.
 	  A separate CSI-2 receiver is needed for capture.
 
