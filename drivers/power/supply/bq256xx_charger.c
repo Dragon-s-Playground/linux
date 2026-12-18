@@ -2128,6 +2128,39 @@ static int bq256xx_probe(struct i2c_client *client)
 	return ret;
 }
 
+static int bq256xx_resume(struct device *dev)
+{
+	struct bq256xx_device *bq = dev_get_drvdata(dev);
+
+	if (bq->managed && enable_delayed_work(&bq->monitor))
+		schedule_delayed_work(&bq->monitor, 0);
+
+	return 0;
+}
+
+static int bq256xx_suspend(struct device *dev)
+{
+	struct bq256xx_device *bq = dev_get_drvdata(dev);
+	int ret;
+
+	if (!bq->managed)
+		return 0;
+
+	/*
+	 * Battery temperature is checked by the monitor. Do not leave
+	 * charging enabled without it, even if VBUS arrives during sleep.
+	 * Block requeueing from the IRQ and thermal callbacks as well.
+	 */
+	disable_delayed_work_sync(&bq->monitor);
+	ret = bq25601d_stop(bq);
+	if (ret)
+		bq256xx_resume(dev);
+
+	return ret;
+}
+
+static DEFINE_SIMPLE_DEV_PM_OPS(bq256xx_pm_ops, bq256xx_suspend, bq256xx_resume);
+
 static void bq256xx_shutdown(struct i2c_client *client)
 {
 	struct bq256xx_device *bq = i2c_get_clientdata(client);
@@ -2181,6 +2214,7 @@ static struct i2c_driver bq256xx_driver = {
 	.driver = {
 		.name = "bq256xx-charger",
 		.of_match_table = bq256xx_of_match,
+		.pm = pm_sleep_ptr(&bq256xx_pm_ops),
 		.acpi_match_table = bq256xx_acpi_match,
 	},
 	.probe = bq256xx_probe,
