@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-/* Fixed preview modes for the two rear camera modules on OPPO project 18561. */
+/* Raw camera modes for the two rear camera modules on OPPO project 18561. */
 #include <linux/clk.h>
 #include <linux/delay.h>
 #include <linux/gpio/consumer.h>
@@ -19,7 +19,7 @@ struct rear_mode {
 	u16 width;
 	u16 height;
 	u8 lanes;
-	s64 link_freq;
+	s64 link_freq[2];
 	u32 code;
 	const char *firmware;
 	u32 stream_reg;
@@ -29,7 +29,7 @@ struct rear_mode {
 
 static const struct rear_mode s5kgm1sp = {
 	.id = 0x08d1, .width = 2000, .height = 1500,
-	.lanes = 4, .link_freq = 600000000,
+	.lanes = 4, .link_freq = { 600000000, 576000000 },
 	.code = MEDIA_BUS_FMT_SGBRG10_1X10,
 	.firmware = "samsung/s5kgm1sp.bin",
 	.stream_reg = CCI_REG8(0x0100), .stream_on = 1,
@@ -37,7 +37,7 @@ static const struct rear_mode s5kgm1sp = {
 
 static const struct rear_mode gc5035 = {
 	.id = 0x5035, .width = 1296, .height = 972,
-	.lanes = 2, .link_freq = 219000000,
+	.lanes = 2, .link_freq = { 219000000 },
 	.code = MEDIA_BUS_FMT_SBGGR10_1X10,
 	.firmware = "galaxycore/gc5035.bin",
 	.stream_reg = CCI_REG8(0x3e), .stream_on = 0x91, .stream_off = 1,
@@ -47,6 +47,8 @@ struct rear_sensor {
 	struct v4l2_subdev sd;
 	struct media_pad pad;
 	struct v4l2_ctrl_handler ctrls;
+	struct v4l2_ctrl *frequency;
+	struct v4l2_ctrl *pixel_rate;
 	const struct rear_mode *mode;
 	struct clk *clk;
 	struct gpio_desc *reset;
@@ -153,9 +155,12 @@ static int rear_start(struct v4l2_subdev *sd, struct v4l2_subdev_state *state,
 	struct i2c_client *client = v4l2_get_subdevdata(sd);
 	const struct firmware *fw;
 	unsigned int i;
+	const char *firmware = s->mode->firmware;
 	int ret;
 
-	ret = request_firmware(&fw, s->mode->firmware, &client->dev);
+	if (main && v4l2_subdev_state_get_format(state, 0)->width == 4000)
+		firmware = "samsung/s5kgm1sp-12mp.bin";
+	ret = request_firmware(&fw, firmware, &client->dev);
 	if (ret)
 		return ret;
 	if (fw->size != (main ? 3784 : 490)) {
@@ -233,11 +238,13 @@ static int rear_enum_size(struct v4l2_subdev *sd,
 			      struct v4l2_subdev_state *state,
 			      struct v4l2_subdev_frame_size_enum *size)
 {
-	if (size->index || size->code != to_rear(sd)->mode->code)
+	const struct rear_mode *mode = to_rear(sd)->mode;
+
+	if (size->index > (mode == &s5kgm1sp ? 1 : 0) || size->code != mode->code)
 		return -EINVAL;
 
-	size->min_width = size->max_width = to_rear(sd)->mode->width;
-	size->min_height = size->max_height = to_rear(sd)->mode->height;
+	size->min_width = size->max_width = size->index ? 4000 : mode->width;
+	size->min_height = size->max_height = size->index ? 3000 : mode->height;
 	return 0;
 }
 
@@ -246,7 +253,23 @@ static int rear_set_fmt(struct v4l2_subdev *sd,
 			    struct v4l2_subdev_state *state,
 			    struct v4l2_subdev_format *fmt)
 {
-	return v4l2_subdev_get_fmt(sd, state, fmt);
+	struct rear_sensor *s = to_rear(sd);
+	struct v4l2_mbus_framefmt *format = v4l2_subdev_state_get_format(state, 0);
+	bool full = s->mode == &s5kgm1sp &&
+		    fmt->format.width >= 3000 && fmt->format.height >= 2250;
+
+	if (fmt->which == V4L2_SUBDEV_FORMAT_ACTIVE) {
+		s64 rate = s->mode->link_freq[full] * 2 * s->mode->lanes / 10;
+
+		if (s->powered)
+			return -EBUSY;
+		__v4l2_ctrl_s_ctrl(s->frequency, full);
+		__v4l2_ctrl_s_ctrl_int64(s->pixel_rate, rate);
+	}
+	format->width = full ? 4000 : s->mode->width;
+	format->height = full ? 3000 : s->mode->height;
+	fmt->format = *format;
+	return 0;
 }
 
 static const struct v4l2_subdev_pad_ops rear_pad_ops = {
@@ -270,7 +293,6 @@ static int rear_probe(struct i2c_client *client)
 {
 	struct device *dev = &client->dev;
 	const struct rear_mode *mode = i2c_get_match_data(client);
-	struct v4l2_ctrl *freq;
 	struct rear_sensor *s;
 	s64 rate;
 	u16 id;
@@ -323,12 +345,14 @@ static int rear_probe(struct i2c_client *client)
 		v4l2_ctrl_new_std(&s->ctrls, &rear_ctrl_ops, V4L2_CID_ANALOGUE_GAIN,
 				  32, 512, 1, 128);
 	}
-	freq = v4l2_ctrl_new_int_menu(&s->ctrls, NULL, V4L2_CID_LINK_FREQ,
-				      0, 0, &mode->link_freq);
-	if (freq)
-		freq->flags |= V4L2_CTRL_FLAG_READ_ONLY;
-	rate = mode->link_freq * 2 * mode->lanes / 10;
-	v4l2_ctrl_new_std(&s->ctrls, NULL, V4L2_CID_PIXEL_RATE, rate, rate, 1, rate);
+	s->frequency = v4l2_ctrl_new_int_menu(&s->ctrls, NULL, V4L2_CID_LINK_FREQ,
+					     mode == &s5kgm1sp, 0, mode->link_freq);
+	if (s->frequency)
+		s->frequency->flags |= V4L2_CTRL_FLAG_READ_ONLY;
+	rate = mode->link_freq[0] * 2 * mode->lanes / 10;
+	s->pixel_rate = v4l2_ctrl_new_std(&s->ctrls, NULL, V4L2_CID_PIXEL_RATE,
+					  mode == &s5kgm1sp ? 460800000 : rate,
+					  rate, 1, rate);
 	ret = s->ctrls.error;
 	if (ret)
 		goto free_ctrls;
@@ -387,7 +411,8 @@ static struct i2c_driver rear_driver = {
 };
 module_i2c_driver(rear_driver);
 
-MODULE_DESCRIPTION("S5KGM1SP and GC5035 fixed preview sensors");
+MODULE_DESCRIPTION("S5KGM1SP and GC5035 camera sensors");
 MODULE_FIRMWARE("samsung/s5kgm1sp.bin");
+MODULE_FIRMWARE("samsung/s5kgm1sp-12mp.bin");
 MODULE_FIRMWARE("galaxycore/gc5035.bin");
 MODULE_LICENSE("GPL");

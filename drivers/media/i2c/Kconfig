@@ -841,7 +841,7 @@ config VIDEO_F11_REAR
 	select V4L2_CCI_I2C
 	help
 	  Support the Samsung S5KGM1SP and GalaxyCore GC5035 rear cameras
-	  on OPPO project 18561. Both provide fixed raw preview modes.
+	  on OPPO project 18561. The main sensor supports 3 and 12 MP.
 	  A separate CSI-2 receiver is needed for capture.
 
 config VIDEO_S5K3P9SP
