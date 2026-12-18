@@ -499,6 +499,18 @@ static void mtk_seninf_csi2_setup_phy(struct mtk_seninf *priv)
 		mtk_seninf_update(priv, SENINF_TOP_PHY_SENINF_CTL_CSI1,
 				  PHY_SENINF_LANE_MUX_CSI1_EN, 1);
 	}
+
+	/* CSI2 */
+	if (priv->inputs[CSI_PORT_2].phy) {
+		const struct mtk_seninf_input *input = &priv->inputs[CSI_PORT_2];
+
+		mtk_seninf_update(priv, SENINF_TOP_PHY_SENINF_CTL_CSI2,
+				  DPHY_MODE, 0 /* 4D1C */);
+		mtk_seninf_update(priv, SENINF_TOP_PHY_SENINF_CTL_CSI2,
+				  CK_SEL_1, input->bus.clock_lane);
+		mtk_seninf_update(priv, SENINF_TOP_PHY_SENINF_CTL_CSI2,
+				  PHY_SENINF_LANE_MUX_CSI2_EN, 1);
+	}
 }
 
 static void mtk_seninf_input_setup_csi2_rx(struct mtk_seninf_input *input)
@@ -945,6 +957,9 @@ static int seninf_enable_streams(struct v4l2_subdev *sd,
 	}
 
 	input = &priv->inputs[sink_pad];
+	if (!input->source_sd || !input->source_pad || !input->phy)
+		return -ENOLINK;
+
 	mux = &priv->muxes[pad - priv->conf->nb_inputs];
 
 	ret = pm_runtime_resume_and_get(priv->dev);
@@ -999,6 +1014,9 @@ static int seninf_disable_streams(struct v4l2_subdev *sd,
 	}
 
 	input = &priv->inputs[sink_pad];
+	if (!input->source_sd || !input->source_pad || !input->phy)
+		return -ENOLINK;
+
 
 	source = input->source_sd;
 	ret = v4l2_subdev_disable_streams(source, input->source_pad->index, BIT(0));
