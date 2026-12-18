@@ -30,6 +30,15 @@
 		charge-term-current-microamp = <200000>;
 	};
 
+	front_dvdd: regulator-front-dvdd {
+		compatible = "regulator-fixed";
+		regulator-name = "front-dvdd";
+		regulator-min-microvolt = <1100000>;
+		regulator-max-microvolt = <1100000>;
+		gpio = <&pio 177 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+	};
+
 	haptics {
 		compatible = "regulator-haptic";
 		haptic-supply = <&mt6358_vibr_reg>;
@@ -564,6 +573,13 @@
 				regulator-max-microvolt = <3000000>;
 			};
 
+			mt6358_vcama2_reg: ldo_vcama2 {
+				regulator-name = "vcama2";
+				regulator-min-microvolt = <2800000>;
+				regulator-max-microvolt = <2800000>;
+				regulator-enable-ramp-delay = <270>;
+			};
+
 			mt6358_vcamio_reg: ldo_vcamio {
 				regulator-name = "vcamio";
 				regulator-enable-ramp-delay = <1000>;
@@ -1002,6 +1018,29 @@
 		#address-cells = <1>;
 		#size-cells = <0>;
 
+		/* Project 18561 front camera, CMMCLK2 on GPIO108. */
+		camera@10 {
+			compatible = "samsung,s5k3p9sp";
+			reg = <0x10>;
+			pinctrl-names = "default";
+			pinctrl-0 = <&front_mclk_pins>;
+			clocks = <&topckgen CLK_TOP_MUX_CAMTG3>;
+			assigned-clocks = <&topckgen CLK_TOP_MUX_CAMTG3>;
+			assigned-clock-parents = <&topckgen CLK_TOP_UNIVP_192M_D8>;
+			reset-gpios = <&pio 109 GPIO_ACTIVE_LOW>;
+			avdd-supply = <&mt6358_vcama2_reg>;
+			dvdd-supply = <&front_dvdd>;
+			iovdd-supply = <&mt6358_vcamio_reg>;
+
+			port {
+				front_out: endpoint {
+					clock-lanes = <0>;
+					data-lanes = <1 2 3 4>;
+					link-frequencies = /bits/ 64 <336000000>;
+				};
+			};
+		};
+
 		led-controller@63 {
 			compatible = "awinic,aw3642";
 			reg = <0x63>;
@@ -1182,6 +1221,14 @@
 			pinmux = <PINMUX_GPIO50__FUNC_SCL3>,
 				 <PINMUX_GPIO51__FUNC_SDA3>;
 			mediatek,pull-up-adv = <3>;
+		};
+	};
+
+	front_mclk_pins: front-mclk-pins {
+		pins-clock {
+			pinmux = <PINMUX_GPIO108__FUNC_CMMCLK2>;
+			bias-disable;
+			drive-strength = <4>;
 		};
 	};
 
