@@ -596,6 +596,13 @@
 				regulator-enable-ramp-delay = <270>;
 			};
 
+			mt6358_vldo28_reg: ldo_vldo28 {
+				regulator-name = "vldo28";
+				regulator-min-microvolt = <2800000>;
+				regulator-max-microvolt = <2800000>;
+				regulator-enable-ramp-delay = <270>;
+			};
+
 			mt6358_vcamd_reg: ldo_vcamd {
 				regulator-name = "vcamd";
 				regulator-min-microvolt = <1200000>;
@@ -1069,6 +1076,13 @@
 		#address-cells = <1>;
 		#size-cells = <0>;
 
+		rear_lens: camera-lens@c {
+			compatible = "asahi-kasei,ak7374";
+			reg = <0x0c>;
+			vdd-supply = <&mt6358_vldo28_reg>;
+			vio-supply = <&mt6358_vcamio_reg>;
+		};
+
 		/* Project 18561 front camera, CMMCLK2 on GPIO108. */
 		camera@10 {
 			compatible = "samsung,s5k3p9sp";
@@ -1104,6 +1118,7 @@
 			reset-gpios = <&pio 101 GPIO_ACTIVE_LOW>;
 			avdd-supply = <&mt6358_vcama1_reg>;
 			dvdd-supply = <&rear_dvdd>;
+			lens-focus = <&rear_lens>;
 			iovdd-supply = <&mt6358_vcamio_reg>;
 
 			port {
