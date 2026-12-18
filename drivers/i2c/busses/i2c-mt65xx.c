@@ -4,6 +4,7 @@
  * Author: Xudong Chen <xudong.chen@mediatek.com>
  */
 
+#include <linux/arm-smccc.h>
 #include <linux/clk.h>
 #include <linux/completion.h>
 #include <linux/delay.h>
@@ -28,6 +29,13 @@
 #include <linux/units.h>
 
 #define I2C_RS_TRANSFER			(1 << 4)
+#define I2C_FIFO_ADDR_CLR_MCH		0x0004
+#define I2C_MCU_INTR_EN			0x0001
+#define V2_OFFSET_MCU_INTR		0x40
+#define V2_OFFSET_MULTI_DMA_SEC		0xf8c
+#define V2_OFFSET_ROLLBACK_SEC		0xf98
+#define I2C_SHADOW_REG_MODE		0x0002
+#define MTK_SIP_KERNEL_I2C_SEC_WRITE	0xC20002A0
 #define I2C_ARB_LOST			(1 << 3)
 #define I2C_HS_NACKERR			(1 << 2)
 #define I2C_ACKERR			(1 << 1)
@@ -294,6 +302,8 @@ struct mtk_i2c {
 	/* set in i2c probe */
 	void __iomem *base;		/* i2c base addr */
 	void __iomem *pdmabase;		/* dma base address*/
+	u32 ch_offset;
+	u32 sec_id;
 	struct clk_bulk_data clocks[I2C_MT65XX_CLK_MAX]; /* clocks for i2c */
 	bool have_pmic;			/* can use i2c pins from PMIC */
 	bool use_push_pull;		/* IO config push-pull mode */
@@ -532,6 +542,7 @@ static const struct of_device_id mtk_i2c_of_match[] = {
 	{ .compatible = "mediatek,mt7986-i2c", .data = &mt7986_compat },
 	{ .compatible = "mediatek,mt8168-i2c", .data = &mt8168_compat },
 	{ .compatible = "mediatek,mt8173-i2c", .data = &mt8173_compat },
+	{ .compatible = "mediatek,mt6771-i2c-ccu", .data = &mt8183_compat },
 	{ .compatible = "mediatek,mt8183-i2c", .data = &mt8183_compat },
 	{ .compatible = "mediatek,mt8186-i2c", .data = &mt8186_compat },
 	{ .compatible = "mediatek,mt8188-i2c", .data = &mt8188_compat },
@@ -542,13 +553,36 @@ MODULE_DEVICE_TABLE(of, mtk_i2c_of_match);
 
 static u16 mtk_i2c_readw(struct mtk_i2c *i2c, enum I2C_REGS_OFFSET reg)
 {
-	return readw(i2c->base + i2c->dev_comp->regs[reg]);
+	u32 off = i2c->dev_comp->regs[reg];
+
+	if (i2c->ch_offset && off < 0x100 && reg != OFFSET_SOFTRESET)
+		off += i2c->ch_offset;
+
+	return readw(i2c->base + off);
 }
 
 static void mtk_i2c_writew(struct mtk_i2c *i2c, u16 val,
 			   enum I2C_REGS_OFFSET reg)
 {
-	writew(val, i2c->base + i2c->dev_comp->regs[reg]);
+	u32 off = i2c->dev_comp->regs[reg];
+
+	if (i2c->ch_offset && off < 0x100 && reg != OFFSET_SOFTRESET)
+		writew(val, i2c->base + i2c->ch_offset + off);
+	else
+		writew(val, i2c->base + off);
+}
+
+static void mtk_i2c_sec_init(struct mtk_i2c *i2c)
+{
+	struct arm_smccc_res res;
+
+	if (!i2c->ch_offset)
+		return;
+
+	arm_smccc_smc(MTK_SIP_KERNEL_I2C_SEC_WRITE, i2c->sec_id,
+		      V2_OFFSET_ROLLBACK_SEC, 0, 0, 0, 0, 0, &res);
+	arm_smccc_smc(MTK_SIP_KERNEL_I2C_SEC_WRITE, i2c->sec_id,
+		      V2_OFFSET_MULTI_DMA_SEC, I2C_SHADOW_REG_MODE, 0, 0, 0, 0, &res);
 }
 
 static void mtk_i2c_init_hw(struct mtk_i2c *i2c)
@@ -1055,7 +1089,10 @@ static int mtk_i2c_do_transfer(struct mtk_i2c *i2c, struct i2c_msg *msgs,
 	mtk_i2c_writew(i2c, restart_flag | I2C_HS_NACKERR | I2C_ACKERR |
 			    I2C_ARB_LOST | I2C_TRANSAC_COMP, OFFSET_INTR_STAT);
 
-	mtk_i2c_writew(i2c, I2C_FIFO_ADDR_CLR, OFFSET_FIFO_ADDR_CLR);
+	mtk_i2c_writew(i2c,
+		       i2c->ch_offset ? (I2C_FIFO_ADDR_CLR_MCH | I2C_FIFO_ADDR_CLR) :
+		       I2C_FIFO_ADDR_CLR,
+		       OFFSET_FIFO_ADDR_CLR);
 
 	/* Enable interrupt */
 	mtk_i2c_writew(i2c, restart_flag | I2C_HS_NACKERR | I2C_ACKERR |
@@ -1192,6 +1229,9 @@ static int mtk_i2c_do_transfer(struct mtk_i2c *i2c, struct i2c_msg *msgs,
 		if (left_num >= 1)
 			start_reg |= I2C_RS_MUL_CNFG;
 	}
+	if (i2c->ch_offset)
+		writew(I2C_MCU_INTR_EN, i2c->base + i2c->ch_offset + V2_OFFSET_MCU_INTR);
+
 	mtk_i2c_writew(i2c, start_reg, OFFSET_START);
 
 	ret = wait_for_completion_timeout(&i2c->msg_complete,
@@ -1374,6 +1414,13 @@ static int mtk_i2c_parse_dt(struct device_node *np, struct mtk_i2c *i2c)
 		return -EINVAL;
 
 	i2c->have_pmic = of_property_read_bool(np, "mediatek,have-pmic");
+	if (of_device_is_compatible(np, "mediatek,mt6771-i2c-ccu")) {
+		if (of_property_read_u32(np, "mediatek,i2c-sec-id", &i2c->sec_id) ||
+		    (i2c->sec_id != 2 && i2c->sec_id != 4))
+			return -EINVAL;
+
+		i2c->ch_offset = 0x100;
+	}
 	i2c->use_push_pull =
 		of_property_read_bool(np, "mediatek,use-push-pull");
 
@@ -1485,6 +1532,7 @@ static int mtk_i2c_probe(struct platform_device *pdev)
 		dev_err(&pdev->dev, "clock enable failed!\n");
 		return ret;
 	}
+	mtk_i2c_sec_init(i2c);
 	mtk_i2c_init_hw(i2c);
 	clk_bulk_disable(I2C_MT65XX_CLK_MAX, i2c->clocks);
 
@@ -1542,6 +1590,7 @@ static int mtk_i2c_resume_noirq(struct device *dev)
 		return ret;
 	}
 
+	mtk_i2c_sec_init(i2c);
 	mtk_i2c_init_hw(i2c);
 
 	clk_bulk_disable(I2C_MT65XX_CLK_MAX, i2c->clocks);
