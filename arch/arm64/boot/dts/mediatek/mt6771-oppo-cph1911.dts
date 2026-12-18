@@ -86,7 +86,7 @@
 		ranges;
 
 		/* lk appends its own arguments (androidboot.*, ramoops.*) */
-		bootargs = "console=tty0 earlycon=uart8250,mmio32,0x11002000 loglevel=8 ignore_loglevel printk.time=1 clk_ignore_unused pd_ignore_unused panic=5 printk.devkmsg=on spidev.bufsiz=131072 fbcon=font:TER16x32";
+		bootargs = "console=tty0 mem_sleep_default=s2idle earlycon=uart8250,mmio32,0x11002000 loglevel=8 ignore_loglevel printk.time=1 clk_ignore_unused pd_ignore_unused panic=5 printk.devkmsg=on spidev.bufsiz=131072 fbcon=font:TER16x32";
 
 		/*
 		 * lk leaves OVL0 layer 1 (topmost) scanning out this buffer.
