@@ -110,3 +110,34 @@
 &thermal {
 	compatible = "mediatek,mt6771-thermal";
 };
+
+/ {
+	soc {
+		modem: modem@10209000 {
+			compatible = "mediatek,mt6771-ccci";
+			reg = <0 0x10209000 0 0x1000>,
+			      <0 0x1020a000 0 0x1000>,
+			      <0 0x10014000 0 0x1000>,
+			      <0 0x1021b000 0 0x1000>;
+			reg-names = "ap_ccif0", "md_ccif0",
+				    "cldma_ap_ao", "cldma_ap_pd";
+			interrupts = <GIC_SPI 151 IRQ_TYPE_LEVEL_LOW>,
+				     <GIC_SPI 152 IRQ_TYPE_LEVEL_LOW>,
+				     <GIC_SPI 283 IRQ_TYPE_EDGE_FALLING>,
+				     <GIC_SPI 173 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "ccif0_irq0", "ccif0_irq1",
+					  "md1_wdt", "cldma_ap";
+			clocks = <&infracfg CLK_INFRA_CLDMA_BCLK>,
+				 <&infracfg CLK_INFRA_CCIF_AP>,
+				 <&infracfg CLK_INFRA_CCIF_MD>,
+				 <&infracfg CLK_INFRA_CCIF1_AP>,
+				 <&infracfg CLK_INFRA_CCIF1_MD>,
+				 <&infracfg CLK_INFRA_CCIF2_AP>,
+				 <&infracfg CLK_INFRA_CCIF2_MD>;
+			clock-names = "cldma-bclk", "ccif-ap", "ccif-md",
+				      "ccif1-ap", "ccif1-md",
+				      "ccif2-ap", "ccif2-md";
+			status = "disabled";
+		};
+	};
+};
