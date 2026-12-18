@@ -83,6 +83,28 @@ static void s5k3p9sp_power_off(struct s5k3p9sp *s)
 	s->powered = false;
 }
 
+static int s5k3p9sp_set_ctrl(struct v4l2_ctrl *ctrl)
+{
+	struct s5k3p9sp *s = container_of(ctrl->handler, struct s5k3p9sp, ctrls);
+
+	/* Apply cached controls after programming the mode on stream start. */
+	if (!s->powered)
+		return 0;
+
+	switch (ctrl->id) {
+	case V4L2_CID_EXPOSURE:
+		return cci_write(s->map, CCI_REG16(0x0202), ctrl->val, NULL);
+	case V4L2_CID_ANALOGUE_GAIN:
+		return cci_write(s->map, CCI_REG16(0x0204), ctrl->val, NULL);
+	default:
+		return -EINVAL;
+	}
+}
+
+static const struct v4l2_ctrl_ops s5k3p9sp_ctrl_ops = {
+	.s_ctrl = s5k3p9sp_set_ctrl,
+};
+
 static int s5k3p9sp_start(struct v4l2_subdev *sd,
 			 struct v4l2_subdev_state *state, u32 pad, u64 mask)
 {
@@ -125,6 +147,8 @@ static int s5k3p9sp_start(struct v4l2_subdev *sd,
 			    ARRAY_SIZE(s5k3p9sp_global), &ret);
 	cci_multi_reg_write(s->map, s5k3p9sp_preview,
 			    ARRAY_SIZE(s5k3p9sp_preview), &ret);
+	if (!ret)
+		ret = __v4l2_ctrl_handler_setup(&s->ctrls);
 	cci_write(s->map, S5K3P9SP_MODE, 1, &ret);
 	if (!ret) {
 		usleep_range(10000, 11000);
@@ -256,7 +280,13 @@ static int s5k3p9sp_probe(struct i2c_client *client)
 	if (id != S5K3P9SP_ID)
 		return dev_err_probe(dev, -ENODEV, "unexpected ID %#llx\n", id);
 
-	v4l2_ctrl_handler_init(&s->ctrls, 2);
+	v4l2_ctrl_handler_init(&s->ctrls, 4);
+	/* Preview has 2608 lines, with a three-line exposure margin. */
+	v4l2_ctrl_new_std(&s->ctrls, &s5k3p9sp_ctrl_ops, V4L2_CID_EXPOSURE,
+			  3, 2608 - 3, 1, 256);
+	/* Gain register units are 1/32 of unity. */
+	v4l2_ctrl_new_std(&s->ctrls, &s5k3p9sp_ctrl_ops, V4L2_CID_ANALOGUE_GAIN,
+			  32, 1024, 1, 32);
 	freq = v4l2_ctrl_new_int_menu(&s->ctrls, NULL, V4L2_CID_LINK_FREQ,
 				      0, 0, link_freq);
 	if (freq)
@@ -267,6 +297,7 @@ static int s5k3p9sp_probe(struct i2c_client *client)
 	if (ret)
 		goto free_ctrls;
 
+	s->sd.state_lock = s->ctrls.lock;
 	s->sd.ctrl_handler = &s->ctrls;
 	s->sd.internal_ops = &s5k3p9sp_internal_ops;
 	s->sd.flags |= V4L2_SUBDEV_FL_HAS_DEVNODE;
