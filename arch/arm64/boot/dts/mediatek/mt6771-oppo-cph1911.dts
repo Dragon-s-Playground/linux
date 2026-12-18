@@ -30,6 +30,15 @@
 		charge-term-current-microamp = <200000>;
 	};
 
+	rear_dvdd: regulator-rear-dvdd {
+		compatible = "regulator-fixed";
+		regulator-name = "rear-dvdd";
+		regulator-min-microvolt = <1100000>;
+		regulator-max-microvolt = <1100000>;
+		gpio = <&pio 179 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+	};
+
 	front_dvdd: regulator-front-dvdd {
 		compatible = "regulator-fixed";
 		regulator-name = "front-dvdd";
@@ -573,6 +582,13 @@
 				regulator-max-microvolt = <3000000>;
 			};
 
+			mt6358_vcama1_reg: ldo_vcama1 {
+				regulator-name = "vcama1";
+				regulator-min-microvolt = <2800000>;
+				regulator-max-microvolt = <2800000>;
+				regulator-enable-ramp-delay = <270>;
+			};
+
 			mt6358_vcama2_reg: ldo_vcama2 {
 				regulator-name = "vcama2";
 				regulator-min-microvolt = <2800000>;
@@ -956,6 +972,33 @@
 	};
 };
 
+&i2c2 {
+	compatible = "mediatek,mt6771-i2c-ccu";
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c2_pins>;
+	clock-frequency = <400000>;
+	mediatek,i2c-sec-id = <2>;
+	status = "okay";
+
+	i2c-bus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		camera@17 {
+			compatible = "galaxycore,gc2375h";
+			reg = <0x17>;
+			pinctrl-names = "default";
+			pinctrl-0 = <&depth_mclk_pins>;
+			clocks = <&topckgen CLK_TOP_MUX_CAMTG2>;
+			assigned-clocks = <&topckgen CLK_TOP_MUX_CAMTG2>;
+			assigned-clock-parents = <&topckgen CLK_TOP_UNIVP_192M_D8>;
+			powerdown-gpios = <&pio 102 GPIO_ACTIVE_HIGH>;
+			avdd-supply = <&mt6358_vcama2_reg>;
+			iovdd-supply = <&mt6358_vcamio_reg>;
+		};
+	};
+};
+
 &i2c3 {
 	pinctrl-names = "default";
 	pinctrl-0 = <&i2c3_pins>;
@@ -1040,6 +1083,20 @@
 					link-frequencies = /bits/ 64 <336000000>;
 				};
 			};
+		};
+
+		camera@1a {
+			compatible = "sony,imx398";
+			reg = <0x1a>;
+			pinctrl-names = "default";
+			pinctrl-0 = <&rear_mclk_pins>;
+			clocks = <&topckgen CLK_TOP_MUX_CAMTG>;
+			assigned-clocks = <&topckgen CLK_TOP_MUX_CAMTG>;
+			assigned-clock-parents = <&topckgen CLK_TOP_UNIVP_192M_D8>;
+			reset-gpios = <&pio 101 GPIO_ACTIVE_LOW>;
+			avdd-supply = <&mt6358_vcama1_reg>;
+			dvdd-supply = <&rear_dvdd>;
+			iovdd-supply = <&mt6358_vcamio_reg>;
 		};
 
 		led-controller@63 {
@@ -1225,11 +1282,35 @@
 		};
 	};
 
+	rear_mclk_pins: rear-mclk-pins {
+		pins-clock {
+			pinmux = <PINMUX_GPIO99__FUNC_CMMCLK0>;
+			bias-disable;
+			drive-strength = <4>;
+		};
+	};
+
+	depth_mclk_pins: depth-mclk-pins {
+		pins-clock {
+			pinmux = <PINMUX_GPIO100__FUNC_CMMCLK1>;
+			bias-disable;
+			drive-strength = <4>;
+		};
+	};
+
 	front_mclk_pins: front-mclk-pins {
 		pins-clock {
 			pinmux = <PINMUX_GPIO108__FUNC_CMMCLK2>;
 			bias-disable;
 			drive-strength = <4>;
+		};
+	};
+
+	i2c2_pins: i2c2-pins {
+		pins-bus {
+			pinmux = <PINMUX_GPIO103__FUNC_SCL2>,
+				 <PINMUX_GPIO104__FUNC_SDA2>;
+			mediatek,pull-up-adv = <3>;
 		};
 	};
 
