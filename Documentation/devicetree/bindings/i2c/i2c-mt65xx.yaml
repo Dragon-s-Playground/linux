@@ -12,6 +12,17 @@ description:
 
 allOf:
   - $ref: /schemas/i2c/i2c-controller.yaml#
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: mediatek,mt6771-i2c-ccu
+    then:
+      required:
+        - mediatek,i2c-sec-id
+    else:
+      properties:
+        mediatek,i2c-sec-id: false
 
 maintainers:
   - Qii Wang <qii.wang@mediatek.com>
@@ -27,6 +38,7 @@ properties:
       - const: mediatek,mt7986-i2c
       - const: mediatek,mt8168-i2c
       - const: mediatek,mt8173-i2c
+      - const: mediatek,mt6771-i2c-ccu
       - const: mediatek,mt8183-i2c
       - const: mediatek,mt8186-i2c
       - const: mediatek,mt8188-i2c
@@ -95,6 +107,11 @@ properties:
     default: 100000
     description:
       SCL frequency to use (in Hz). If omitted, 100kHz is used.
+
+  mediatek,i2c-sec-id:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Firmware controller ID for the MT6771 camera shared I2C bus
+    enum: [2, 4]
 
   mediatek,have-pmic:
     description: Platform controls I2C from PMIC side
