@@ -613,6 +613,10 @@
 			};
 		};
 
+		rtc {
+			compatible = "mediatek,mt6358-rtc";
+		};
+
 		keys {
 			compatible = "mediatek,mt6358-keys";
 
@@ -1018,6 +1022,7 @@
 		compatible = "ti,bq25601d";
 		reg = <0x6b>;
 		interrupts-extended = <&pio 91 IRQ_TYPE_EDGE_FALLING>;
+		wakeup-source;
 		pinctrl-names = "default";
 		pinctrl-0 = <&charger_irq_pins>;
 		#cooling-cells = <2>;
