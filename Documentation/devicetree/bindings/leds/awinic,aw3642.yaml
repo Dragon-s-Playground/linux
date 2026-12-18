@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/leds/awinic,aw3642.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Awinic AW3642 torch LED controller
+
+maintainers:
+  - DragonEmperor9480 <amruteshnaregal1234@gmail.com>
+
+properties:
+  compatible:
+    const: awinic,aw3642
+
+  reg:
+    const: 0x63
+
+  vio-supply:
+    description: Supply for the controller I2C interface
+
+required:
+  - compatible
+  - reg
+  - vio-supply
+
+additionalProperties: false
+
+examples:
+  - |
+    i2c {
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        led-controller@63 {
+            compatible = "awinic,aw3642";
+            reg = <0x63>;
+            vio-supply = <&vcamio>;
+        };
+    };
+...
