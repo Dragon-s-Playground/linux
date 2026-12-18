@@ -536,6 +536,11 @@
 				regulator-max-microvolt = <3000000>;
 			};
 
+			mt6358_vcamio_reg: ldo_vcamio {
+				regulator-name = "vcamio";
+				regulator-enable-ramp-delay = <1000>;
+			};
+
 			mt6358_vio18_reg: ldo_vio18 {
 				regulator-name = "vio18";
 				regulator-min-microvolt = <1800000>;
@@ -953,6 +958,26 @@
 	};
 };
 
+&i2c4 {
+	compatible = "mediatek,mt6771-i2c-ccu";
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c4_pins>;
+	clock-frequency = <400000>;
+	mediatek,i2c-sec-id = <4>;
+	status = "okay";
+
+	i2c-bus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		led-controller@63 {
+			compatible = "awinic,aw3642";
+			reg = <0x63>;
+			vio-supply = <&mt6358_vcamio_reg>;
+		};
+	};
+};
+
 /* Charger bus (stock: bq25601d at 0x6b or bq25890h at 0x6a, one is fitted) */
 &i2c11 {
 	pinctrl-names = "default";
@@ -1096,6 +1121,14 @@
 		pins-bus {
 			pinmux = <PINMUX_GPIO50__FUNC_SCL3>,
 				 <PINMUX_GPIO51__FUNC_SDA3>;
+			mediatek,pull-up-adv = <3>;
+		};
+	};
+
+	i2c4_pins: i2c4-pins {
+		pins-bus {
+			pinmux = <PINMUX_GPIO105__FUNC_SCL4>,
+				 <PINMUX_GPIO106__FUNC_SDA4>;
 			mediatek,pull-up-adv = <3>;
 		};
 	};
