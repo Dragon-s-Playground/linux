@@ -15,7 +15,7 @@
 #include "s5k3p9sp-regs.h"
 
 #define S5K3P9SP_PATCH "samsung/s5k3p9sp.bin"
-#define S5K3P9SP_ID 0x3108
+#define S5K3P9SP_ID 0x3109
 #define S5K3P9SP_MODE CCI_REG8(0x0100)
 
 struct s5k3p9sp {
