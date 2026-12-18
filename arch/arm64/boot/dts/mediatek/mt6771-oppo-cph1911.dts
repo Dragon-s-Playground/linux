@@ -1126,7 +1126,7 @@
 					remote-endpoint = <&f11_csi0_in>;
 					clock-lanes = <0>;
 					data-lanes = <1 2 3 4>;
-					link-frequencies = /bits/ 64 <600000000>;
+					link-frequencies = /bits/ 64 <600000000 576000000>;
 				};
 			};
 		};
