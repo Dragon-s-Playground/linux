@@ -36,6 +36,8 @@ struct ak73xx_chipdef {
 	 * I2C messages.
 	 */
 	u16 power_delay_us;
+	u16 active_delay_us;
+	bool separate_position_bytes;
 };
 
 static const struct ak73xx_chipdef ak7345_cdef = {
@@ -49,6 +51,22 @@ static const struct ak73xx_chipdef ak7345_cdef = {
 	.ctrl_steps	= 16,
 	.ctrl_delay_us	= 1000,
 	.power_delay_us	= 20000,
+};
+
+static const struct ak73xx_chipdef ak7374_cdef = {
+	.reg_position	= 0x0,
+	.reg_cont	= 0x2,
+	.shift_pos	= 6,
+	.mode_active	= 0x0,
+	.mode_standby	= 0x20,
+	.has_standby	= true,
+	.focus_pos_max	= 1023,
+	.focus_steps	= 1,
+	.ctrl_steps	= 16,
+	.ctrl_delay_us	= 1000,
+	.power_delay_us	= 5000,
+	.active_delay_us = 20000,
+	.separate_position_bytes = true,
 };
 
 static const struct ak73xx_chipdef ak7375_cdef = {
@@ -114,14 +132,28 @@ static int ak7375_i2c_write(struct ak7375_device *ak7375,
 	return 0;
 }
 
+static int ak73xx_set_position(struct ak7375_device *vcm, u16 position)
+{
+	const struct ak73xx_chipdef *chip = vcm->cdef;
+	u16 data = position << chip->shift_pos;
+	int ret;
+
+	if (!chip->separate_position_bytes)
+		return ak7375_i2c_write(vcm, chip->reg_position, data, 2);
+
+	ret = ak7375_i2c_write(vcm, chip->reg_position, data >> 8, 1);
+	if (ret)
+		return ret;
+
+	return ak7375_i2c_write(vcm, chip->reg_position + 1, data & 0xff, 1);
+}
+
 static int ak7375_set_ctrl(struct v4l2_ctrl *ctrl)
 {
 	struct ak7375_device *dev_vcm = to_ak7375_vcm(ctrl);
-	const struct ak73xx_chipdef *cdef = dev_vcm->cdef;
 
 	if (ctrl->id == V4L2_CID_FOCUS_ABSOLUTE)
-		return ak7375_i2c_write(dev_vcm, cdef->reg_position,
-					ctrl->val << cdef->shift_pos, 2);
+		return ak73xx_set_position(dev_vcm, ctrl->val);
 
 	return -EINVAL;
 }
@@ -255,8 +287,7 @@ static int __maybe_unused ak7375_vcm_suspend(struct device *dev)
 
 	for (val = ak7375_dev->focus->val & ~(cdef->ctrl_steps - 1);
 	     val >= 0; val -= cdef->ctrl_steps) {
-		ret = ak7375_i2c_write(ak7375_dev, cdef->reg_position,
-				       val << cdef->shift_pos, 2);
+		ret = ak73xx_set_position(ak7375_dev, val);
 		if (ret)
 			dev_err_once(dev, "%s I2C failure: %d\n",
 				     __func__, ret);
@@ -308,14 +339,18 @@ static int __maybe_unused ak7375_vcm_resume(struct device *dev)
 			       cdef->mode_active, 1);
 	if (ret) {
 		dev_err(dev, "%s I2C failure: %d\n", __func__, ret);
+		regulator_bulk_disable(ARRAY_SIZE(ak7375_supply_names),
+				       ak7375_dev->supplies);
 		return ret;
 	}
+
+	if (cdef->active_delay_us)
+		usleep_range(cdef->active_delay_us, cdef->active_delay_us + 500);
 
 	for (val = ak7375_dev->focus->val % cdef->ctrl_steps;
 	     val <= ak7375_dev->focus->val;
 	     val += cdef->ctrl_steps) {
-		ret = ak7375_i2c_write(ak7375_dev, cdef->reg_position,
-				       val << cdef->shift_pos, 2);
+		ret = ak73xx_set_position(ak7375_dev, val);
 		if (ret)
 			dev_err_ratelimited(dev, "%s I2C failure: %d\n",
 						__func__, ret);
@@ -329,6 +364,7 @@ static int __maybe_unused ak7375_vcm_resume(struct device *dev)
 
 static const struct of_device_id ak7375_of_table[] = {
 	{ .compatible = "asahi-kasei,ak7345", .data = &ak7345_cdef, },
+	{ .compatible = "asahi-kasei,ak7374", .data = &ak7374_cdef, },
 	{ .compatible = "asahi-kasei,ak7375", .data = &ak7375_cdef, },
 	{ /* sentinel */ }
 };
