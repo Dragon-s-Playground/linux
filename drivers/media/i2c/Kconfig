@@ -836,6 +836,15 @@ config VIDEO_S5C73M3
 	  This is a V4L2 sensor driver for Samsung S5C73M3
 	  8 Mpixel camera.
 
+config VIDEO_S5K3P9SP
+	tristate "Samsung S5K3P9SP camera sensor"
+	select V4L2_CCI_I2C
+	help
+	  Support the four-lane CSI-2 preview mode of the S5K3P9SP.
+	  The sensor supplies a 2320x1744 raw Bayer stream.
+	  A separate CSI-2 receiver is needed to capture images.
+	  The sensor requires samsung/s5k3p9sp.bin when streaming.
+
 config VIDEO_S5K3M5
 	tristate "Samsung S5K3M5 sensor support"
 	select V4L2_CCI_I2C
