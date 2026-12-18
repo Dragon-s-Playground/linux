@@ -37,6 +37,34 @@
 		max-microvolt = <3000000>;
 	};
 
+	fp_vdd: regulator-fp-vdd {
+		compatible = "regulator-fixed";
+		regulator-name = "fp_vdd";
+		regulator-min-microvolt = <3000000>;
+		regulator-max-microvolt = <3000000>;
+		gpio = <&pio 176 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		vin-supply = <&mt6358_vmch_reg>;
+	};
+
+	fingerprint {
+		compatible = "fpc,fpc1511";
+		pinctrl-names = "default";
+		pinctrl-0 = <&fp_pins &spi0_pins>;
+		vdd-supply = <&fp_vdd>;
+		reset-gpios = <&pio 79 GPIO_ACTIVE_LOW>;
+		interrupt-gpios = <&pio 10 GPIO_ACTIVE_HIGH>;
+		clocks = <&topckgen CLK_TOP_SYSPLL_D5_D2>,
+			 <&topckgen CLK_TOP_MUX_SPI>,
+			 <&infracfg CLK_INFRA_SPI0>;
+		wakeup-source;
+	};
+
+	mobicore {
+		compatible = "trustonic,mobicore";
+		interrupts = <GIC_SPI 304 IRQ_TYPE_EDGE_RISING>;
+	};
+
 	aliases {
 		mmc0 = &mmc0;
 		mmc1 = &mmc1;
@@ -1096,6 +1124,33 @@
 		pins-en {
 			pinmux = <PINMUX_GPIO175__FUNC_GPIO175>;
 			output-high;
+		};
+	};
+
+	spi0_pins: spi0-pins {
+		pins-bus {
+			pinmux = <PINMUX_GPIO85__FUNC_SPI0_MI>,
+				 <PINMUX_GPIO86__FUNC_SPI0_CSB>,
+				 <PINMUX_GPIO87__FUNC_SPI0_MO>,
+				 <PINMUX_GPIO88__FUNC_SPI0_CLK>;
+			bias-disable;
+		};
+	};
+
+	fp_pins: fp-pins {
+		pins-rst {
+			pinmux = <PINMUX_GPIO79__FUNC_GPIO79>;
+		};
+
+		pins-pwr {
+			pinmux = <PINMUX_GPIO176__FUNC_GPIO176>;
+			bias-disable;
+		};
+
+		pins-irq {
+			pinmux = <PINMUX_GPIO10__FUNC_GPIO10>;
+			input-enable;
+			bias-pull-down;
 		};
 	};
 
